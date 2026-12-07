@@ -6,7 +6,7 @@ import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, PLAYER_SELECT, type Player } from "@/lib/league";
 import { LeagueTabs } from "@/components/league-tabs";
 import { ActionForm } from "@/components/action-form";
-import { BackLink, Card, H2, Loading, Page, btnGhost } from "@/components/ui";
+import { Card, H2, Loading, Page, btnGhost, chip } from "@/components/ui";
 import { runWaiversNow } from "../../actions";
 import { FreeAgents, MyClaims, type Claim } from "./waiver-ui";
 
@@ -74,23 +74,22 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
 
   return (
     <>
-      <BackLink href={`/leagues/${id}`}>{league.name}</BackLink>
       <LeagueTabs leagueId={id} active="players" myTeamId={myTeam?.id} drafted={league.draft_status === "done"} />
 
       {league.draft_status !== "done" ? (
         <Card>
-          <p className="text-sm text-zinc-600">Waivers open after the draft.</p>
+          <p className="text-sm text-muted">Waivers open after the draft.</p>
         </Card>
       ) : (
         <>
           {manageable.length > 1 && (
             <div className="mb-4 flex flex-wrap gap-1 text-sm">
-              <span className="mr-1 self-center text-zinc-500">Acting for:</span>
+              <span className="mr-1 self-center text-muted">Acting for:</span>
               {manageable.map((tid) => (
                 <Link
                   key={tid}
                   href={`/leagues/${id}/players?team=${tid}`}
-                  className={`rounded-md px-3 py-1.5 font-semibold ${tid === teamId ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 ring-1 ring-zinc-200"}`}
+                  className={chip(tid === teamId)}
                 >
                   {teamName(tid)}
                 </Link>
@@ -99,30 +98,44 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
           )}
 
           <Card className="mb-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <H2>How waivers work</H2>
-                <p className="text-sm text-zinc-600">
-                  Every add is a waiver claim. Claims run <span className="font-semibold">Wed, Thu and Fri at 9 AM ET</span>.
-                  The worst team picks first, and the order stays fixed all week. Rosters max out at 12 (QB 1, RB 4, WR 5,
-                  TE 3, K 1, DST 1).
-                </p>
-              </div>
-              {isCommish && (
-                <ActionForm action={runWaiversNow} submitLabel="Run waivers now" buttonClassName={btnGhost} className="space-y-1">
-                  <input type="hidden" name="league_id" value={id} />
-                </ActionForm>
-              )}
-            </div>
-            <div className="mt-3 text-xs text-zinc-500">
-              Week {week} waiver order:{" "}
-              {(r4.data ?? []).map((w, i) => (
-                <span key={w.fantasy_team_id} className={w.fantasy_team_id === teamId ? "font-semibold text-zinc-900" : ""}>
-                  {i > 0 && " → "}
-                  {w.priority}. {teamName(w.fantasy_team_id)}
-                </span>
-              ))}
-            </div>
+            <H2
+              aside={
+                isCommish ? (
+                  <ActionForm action={runWaiversNow} submitLabel="Run waivers now" buttonClassName={`${btnGhost} min-h-9 px-3 py-1.5 text-xs`} className="space-y-1">
+                    <input type="hidden" name="league_id" value={id} />
+                  </ActionForm>
+                ) : undefined
+              }
+            >
+              Week {week} waiver order
+            </H2>
+            <ol className="flex gap-2 overflow-x-auto pb-1">
+              {(r4.data ?? []).map((w) => {
+                const me = w.fantasy_team_id === teamId;
+                return (
+                  <li
+                    key={w.fantasy_team_id}
+                    className={`flex shrink-0 items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm ${me ? "border-brand/50 bg-brand-soft font-semibold" : "border-line bg-surface"}`}
+                  >
+                    <span className="numeral text-base text-muted">{w.priority}</span>
+                    {teamName(w.fantasy_team_id)}
+                  </li>
+                );
+              })}
+            </ol>
+            <details className="group mt-3">
+              <summary className="no-marker inline-flex min-h-9 cursor-pointer items-center gap-1 text-sm font-semibold text-brand">
+                How waivers work
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="transition-transform group-open:rotate-180" aria-hidden="true">
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </summary>
+              <p className="mt-1 text-sm text-muted">
+                Every add is a waiver claim. Claims run <span className="font-semibold text-ink">Wed, Thu and Fri at 9 AM ET</span>.
+                The worst team picks first, and the order stays fixed all week. Rosters max out at 12 (QB 1, RB 4, WR 5,
+                TE 3, K 1, DST 1).
+              </p>
+            </details>
           </Card>
 
           {teamId && (
@@ -138,13 +151,13 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
 
           <Card className="mt-5">
             <H2>Recent moves</H2>
-            {(r5.data ?? []).length === 0 && <p className="text-sm text-zinc-500">No roster moves yet.</p>}
+            {(r5.data ?? []).length === 0 && <p className="text-sm text-muted">No roster moves yet.</p>}
             <ul className="space-y-1.5 text-sm">
               {(r5.data ?? []).map((t) => {
                 const d = (t.details ?? {}) as { team_a?: string; team_b?: string; gave?: number[]; got?: number[] };
                 return (
                   <li key={t.id} className="flex gap-2">
-                    <span className="w-28 shrink-0 text-xs text-zinc-500">
+                    <span className="w-28 shrink-0 text-xs text-muted">
                       {new Date(t.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })}
                     </span>
                     {t.type === "trade" ? (

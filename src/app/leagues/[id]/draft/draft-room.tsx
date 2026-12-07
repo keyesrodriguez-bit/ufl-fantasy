@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Player, Position } from "@/lib/league";
-import { PosBadge, btn, btnGhost, input } from "@/components/ui";
+import { PosBadge, btn, btnGhost, chip, input } from "@/components/ui";
 import { makePick, undoLastPick } from "../../actions";
 
 export type Pick = { overall_pick: number; round: number; fantasy_team_id: string; player_id: number | null };
@@ -109,37 +109,35 @@ export function DraftRoom({
     <div>
       {/* Status banner */}
       <div
-        className={`mb-4 rounded-xl border p-4 ${
-          status === "done"
-            ? "border-zinc-200 bg-white"
-            : myTurn
-              ? "border-emerald-400 bg-emerald-50"
-              : onDeck
-                ? "border-amber-300 bg-amber-50"
-                : "border-zinc-200 bg-white"
+        className={`mb-4 rounded-card p-4 ${
+          status === "done" || !current
+            ? "border border-line bg-surface"
+            : `bg-ink text-white ${myTurn ? "ring-4 ring-win/60" : onDeck ? "ring-4 ring-[#ffcf7a]/60" : ""}`
         }`}
+        aria-live="polite"
       >
         {status === "done" || !current ? (
           <div className="font-semibold">Draft complete. Lineups were auto-filled, and you can change them on your team page.</div>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+              <div className="flex items-center gap-2 font-display text-[13px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+                <span className="size-[7px] rounded-full bg-live motion-safe:animate-pulse" aria-hidden="true" />
                 Round {current.round} · Pick {current.overall_pick} of {picks.length}
               </div>
-              <div className="text-lg font-bold">
+              <div className="font-display text-2xl font-extrabold tracking-[0.01em]">
                 {myTurn ? `You're on the clock: ${onClock?.name}` : `On the clock: ${onClock?.name}`}
               </div>
               {onDeck && (
-                <div className="text-sm font-semibold text-amber-800">You&apos;re on deck. You pick next, so get your pick ready.</div>
+                <div className="text-sm font-semibold text-[#ffcf7a]">You&apos;re on deck. You pick next, so get your pick ready.</div>
               )}
               {!myTurn && !onDeck && picksAway !== null && picksAway > 0 && (
-                <div className="text-sm text-zinc-600">
+                <div className="text-sm text-ink-muted">
                   You&apos;re up in {picksAway} pick{picksAway === 1 ? "" : "s"}.
                 </div>
               )}
               {isCommish && !myTurn && canPick && (
-                <div className="text-sm text-zinc-600">As commissioner, you can make this pick for them.</div>
+                <div className="text-sm text-ink-muted">As commissioner, you can make this pick for them.</div>
               )}
             </div>
             {isCommish && (
@@ -150,7 +148,7 @@ export function DraftRoom({
           </div>
         )}
         {error && (
-          <p role="alert" className="mt-2 text-sm font-medium text-red-700">
+          <p role="alert" className="mt-2 text-sm font-medium text-danger">
             {error}
           </p>
         )}
@@ -160,8 +158,8 @@ export function DraftRoom({
       {status === "in_progress" && upcoming.length > 0 && (
         <div className="mb-4">
           <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
-            <div className="whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-zinc-500">Draft order</div>
-            <div className="hidden text-xs text-zinc-500 sm:block">
+            <div className="whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-muted">Draft order</div>
+            <div className="hidden text-xs text-muted sm:block">
               Round {current?.round} goes{" "}
               {picks
                 .filter((p) => p.round === current?.round)
@@ -176,18 +174,18 @@ export function DraftRoom({
               return (
                 <div
                   key={p.overall_pick}
-                  className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs ${
+                  className={`shrink-0 rounded-md border px-3 py-1.5 text-xs ${
                     i === 0
-                      ? "border-emerald-400 bg-emerald-50"
+                      ? "border-brand/50 bg-brand-soft"
                       : i === 1
-                        ? "border-amber-300 bg-amber-50"
-                        : "border-zinc-200 bg-white"
-                  } ${mine ? "ring-2 ring-zinc-900" : ""}`}
+                        ? "border-warn/40 bg-warn-soft"
+                        : "border-line bg-surface"
+                  } ${mine ? "ring-2 ring-ink" : ""}`}
                 >
-                  <div className="text-[10px] font-semibold uppercase text-zinc-500">
+                  <div className="text-[10px] font-semibold uppercase text-muted">
                     #{p.overall_pick} · {label}
                   </div>
-                  <div className={`font-medium ${mine ? "text-zinc-900" : "text-zinc-700"}`}>
+                  <div className={`font-medium ${mine ? "text-ink" : "text-ink"}`}>
                     {teamById.get(p.fantasy_team_id)?.name}
                     {mine && " (you)"}
                   </div>
@@ -204,10 +202,10 @@ export function DraftRoom({
           {recent.map((p) => {
             const pl = playerById.get(p.player_id!);
             return (
-              <div key={p.overall_pick} className="shrink-0 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5">
-                <span className="text-zinc-400">#{p.overall_pick}</span>{" "}
+              <div key={p.overall_pick} className="shrink-0 rounded-md border border-line bg-surface px-2.5 py-1.5">
+                <span className="text-muted">#{p.overall_pick}</span>{" "}
                 <span className="font-medium">{pl?.full_name}</span>{" "}
-                <span className="text-zinc-500">→ {teamById.get(p.fantasy_team_id)?.name}</span>
+                <span className="text-muted">→ {teamById.get(p.fantasy_team_id)?.name}</span>
               </div>
             );
           })}
@@ -215,12 +213,12 @@ export function DraftRoom({
       )}
 
       {/* Tabs (mobile-friendly) */}
-      <div className="mb-3 flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm font-medium">
+      <div className="mb-3 flex gap-1 rounded-md bg-ground p-1 text-sm font-medium">
         {(["players", "board", "rosters"] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`flex-1 rounded-md px-3 py-1.5 capitalize ${tab === t ? "bg-white shadow-sm" : "text-zinc-600"}`}
+            className={`flex-1 rounded-md px-3 py-1.5 capitalize ${tab === t ? "bg-surface shadow-sm" : "text-muted"}`}
           >
             {t === "players" ? "Available" : t === "board" ? "Draft board" : "Rosters"}
           </button>
@@ -229,8 +227,8 @@ export function DraftRoom({
 
       {tab === "players" && (
         <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-          <div className="rounded-xl border border-zinc-200 bg-white">
-            <div className="flex flex-wrap gap-2 border-b border-zinc-100 p-3">
+          <div className="rounded-card border border-line bg-surface">
+            <div className="flex flex-wrap gap-2 border-b border-line-soft p-3">
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -242,16 +240,14 @@ export function DraftRoom({
                   <button
                     key={p}
                     onClick={() => setPos(p)}
-                    className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${
-                      pos === p ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-700"
-                    }`}
+                    className={chip(pos === p)}
                   >
                     {p}
                   </button>
                 ))}
               </div>
             </div>
-            <ul className="max-h-[60vh] divide-y divide-zinc-100 overflow-y-auto">
+            <ul className="max-h-[60vh] divide-y divide-line-soft overflow-y-auto">
               {available.map((p) => {
                 const blocked = canPick && atMax(p.position);
                 return (
@@ -259,7 +255,7 @@ export function DraftRoom({
                     <PosBadge pos={p.position} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{p.full_name}</div>
-                      <div className="text-xs text-zinc-500">{p.ufl_team?.abbrev ?? "FA"}</div>
+                      <div className="text-xs text-muted">{p.ufl_team?.abbrev ?? "FA"}</div>
                     </div>
                     {canPick && status === "in_progress" && (
                       <button
@@ -274,7 +270,7 @@ export function DraftRoom({
                   </li>
                 );
               })}
-              {available.length === 0 && <li className="p-4 text-sm text-zinc-500">No players match.</li>}
+              {available.length === 0 && <li className="p-4 text-sm text-muted">No players match.</li>}
             </ul>
           </div>
 
@@ -289,11 +285,11 @@ export function DraftRoom({
       )}
 
       {tab === "board" && (
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white">
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
           <table className="w-full min-w-[640px] text-xs">
             <thead>
-              <tr className="bg-zinc-50">
-                <th className="w-10 p-2 text-left text-zinc-500">Rd</th>
+              <tr className="bg-ground">
+                <th className="w-10 p-2 text-left text-muted">Rd</th>
                 {order.map((t) => (
                   <th key={t.id} className="p-2 text-left font-semibold">
                     {t.name}
@@ -303,21 +299,21 @@ export function DraftRoom({
             </thead>
             <tbody>
               {Array.from({ length: rounds }, (_, i) => i + 1).map((r) => (
-                <tr key={r} className="border-t border-zinc-100">
-                  <td className="p-2 text-zinc-500">{r}</td>
+                <tr key={r} className="border-t border-line-soft">
+                  <td className="p-2 text-muted">{r}</td>
                   {order.map((t) => {
                     const pk = picks.find((p) => p.round === r && p.fantasy_team_id === t.id);
                     const pl = pk?.player_id ? playerById.get(pk.player_id) : null;
                     const isCurrent = current && pk?.overall_pick === current.overall_pick;
                     return (
-                      <td key={t.id} className={`p-2 align-top ${isCurrent ? "bg-emerald-50 ring-1 ring-emerald-300 ring-inset" : ""}`}>
+                      <td key={t.id} className={`p-2 align-top ${isCurrent ? "bg-brand-soft ring-1 ring-brand/50 ring-inset" : ""}`}>
                         {pl ? (
                           <div className="flex items-center gap-1.5">
                             <PosBadge pos={pl.position} />
                             <span className="truncate">{pl.full_name}</span>
                           </div>
                         ) : (
-                          <span className="text-zinc-300">{isCurrent ? "on the clock" : `#${pk?.overall_pick}`}</span>
+                          <span className="text-muted">{isCurrent ? "on the clock" : `#${pk?.overall_pick}`}</span>
                         )}
                       </td>
                     );
@@ -361,13 +357,13 @@ function RosterCard({
   const count = (p: Position) => roster.filter((r) => r.position === p).length;
   const missing = NEEDS.filter((n) => count(n.pos) < n.min).map((n) => `${n.min - count(n.pos)} ${n.label}`);
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-3">
+    <div className="rounded-card border border-line bg-surface p-3">
       <div className="mb-2 flex items-baseline justify-between">
         <div className="truncate font-semibold">{title}</div>
-        <div className="text-xs text-zinc-500">{roster.length}/12</div>
+        <div className="text-xs text-muted">{roster.length}/12</div>
       </div>
-      {missing.length > 0 && <div className="mb-1 text-xs text-amber-700">Still needs: {missing.join(", ")}</div>}
-      <div className="mb-2 text-[11px] text-zinc-500">
+      {missing.length > 0 && <div className="mb-1 text-xs text-warn">Still needs: {missing.join(", ")}</div>}
+      <div className="mb-2 text-[11px] text-muted">
         {(["QB", "RB", "WR", "TE", "K", "DST"] as Position[])
           .map((p) => `${p} ${count(p)}/${positionMax[p] ?? "–"}`)
           .join(" · ")}
@@ -379,7 +375,7 @@ function RosterCard({
             <span className="truncate">{p.full_name}</span>
           </li>
         ))}
-        {roster.length === 0 && <li className="text-xs text-zinc-400">No picks yet.</li>}
+        {roster.length === 0 && <li className="text-xs text-muted">No picks yet.</li>}
       </ul>
     </div>
   );

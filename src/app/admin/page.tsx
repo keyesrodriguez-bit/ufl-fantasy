@@ -22,7 +22,7 @@ async function AdminContent() {
   if (!profile.is_admin) {
     return (
       <Card>
-        <p className="text-sm text-zinc-600">This page is for the site admin.</p>
+        <p className="text-sm text-muted">This page is for the site admin.</p>
       </Card>
     );
   }
@@ -55,14 +55,14 @@ async function AdminContent() {
         {seasons.map((season) => (
           <div key={season} className="mb-3">
             <div className="text-sm font-semibold">{season}</div>
-            <div className="text-sm text-zinc-600">
+            <div className="text-sm text-muted">
               {(teams ?? []).filter((t) => t.season === season).map((t) => t.abbrev).join(" · ")}
             </div>
             <div className="mt-1 flex flex-wrap gap-2 text-xs">
               {["QB", "RB", "WR", "TE", "K", "DST"].map((pos) => {
                 const s = summary.get(`${season} ${pos}`);
                 return (
-                  <span key={pos} className="rounded bg-zinc-100 px-2 py-1">
+                  <span key={pos} className="rounded bg-ground px-2 py-1">
                     {pos}: {s?.real ?? 0}
                     {s?.test ? ` (+${s.test} test)` : ""}
                   </span>
@@ -78,7 +78,7 @@ async function AdminContent() {
             buttonClassName={btnGhost}
             className="mt-2 space-y-2"
           >
-            <p className="text-xs text-zinc-500">
+            <p className="text-xs text-muted">
               Do this before your real draft. It won&apos;t work while a test league still has them on rosters.
             </p>
           </ActionForm>
@@ -87,7 +87,7 @@ async function AdminContent() {
 
       <Card className="mb-5">
         <H2>Add a UFL team</H2>
-        <p className="mb-3 text-sm text-zinc-600">For 2027, once the league confirms its 8 teams. Its DST is created automatically.</p>
+        <p className="mb-3 text-sm text-muted">For 2027, once the league confirms its 8 teams. Its DST is created automatically.</p>
         <ActionForm action={addTeam} submitLabel="Add team" buttonClassName={btn} className="grid gap-3 sm:grid-cols-[100px_1fr_100px_auto] sm:items-end">
           <div>
             <label className={label}>Season</label>
@@ -106,8 +106,8 @@ async function AdminContent() {
 
       <Card>
         <H2>Import players</H2>
-        <p className="mb-3 text-sm text-zinc-600">
-          One player per line: <code className="rounded bg-zinc-100 px-1">Full Name, POS, TEAM</code>. POS is QB, RB,
+        <p className="mb-3 text-sm text-muted">
+          One player per line: <code className="rounded bg-ground px-1">Full Name, POS, TEAM</code>. POS is QB, RB,
           WR, TE or K (DSTs are automatic). Copying from a spreadsheet with tabs works too.
         </p>
         <ActionForm action={importPlayers} submitLabel="Import" buttonClassName={btn}>

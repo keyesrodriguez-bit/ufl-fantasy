@@ -3,12 +3,13 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, PLAYER_SELECT, type Player } from "@/lib/league";
-import { BackLink, Loading } from "@/components/ui";
+import { Loading } from "@/components/ui";
+import { LeagueTabs } from "@/components/league-tabs";
 import { DraftRoom, type Pick } from "./draft-room";
 
 export default function DraftPage(props: PageProps<"/leagues/[id]/draft">) {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+    <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-28 sm:px-6 sm:pb-8">
       <Suspense fallback={<Loading />}>
         <DraftContent params={props.params} />
       </Suspense>
@@ -46,7 +47,13 @@ async function DraftContent({ params }: { params: PageProps<"/leagues/[id]/draft
 
   return (
     <>
-      <BackLink href={`/leagues/${id}`}>{league.name}</BackLink>
+      <LeagueTabs
+        leagueId={id}
+        active={league.draft_status === "in_progress" ? "draft" : "overview"}
+        myTeamId={teams.find((t) => t.owner_id === profile.id)?.id}
+        drafted={league.draft_status === "done"}
+        drafting={league.draft_status === "in_progress"}
+      />
       <DraftRoom
         leagueId={id}
         status={league.draft_status}

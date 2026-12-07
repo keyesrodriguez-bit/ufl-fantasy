@@ -4,15 +4,15 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, teamOwnerLabel } from "@/lib/league";
+import { getCurrentWeek, getWeekBoard, orient } from "@/lib/scoreboard";
 import { ActionForm } from "@/components/action-form";
 import { LeagueTabs } from "@/components/league-tabs";
-import { BackLink, Card, H1, H2, Loading, Page, btn, btnDanger, btnGhost, input } from "@/components/ui";
+import { Card, H1, H2, Loading, Page, StatusPill, btn, btnDanger, btnGhost, fmt, input } from "@/components/ui";
 import { addUnclaimedTeam, removeTeam, renameTeam, startDraft } from "../actions";
 
 export default function LeaguePage(props: PageProps<"/leagues/[id]">) {
   return (
     <Page>
-      <BackLink href="/">Your leagues</BackLink>
       <Suspense fallback={<Loading />}>
         <LeagueContent params={props.params} />
       </Suspense>
@@ -31,14 +31,16 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
   const mine = manageableTeamIds(league, teams, profile.id);
   const myTeam = teams.find((t) => t.owner_id === profile.id);
   const teamName = (tid: string) => teams.find((t) => t.id === tid)?.name ?? "?";
+  const inSeason = league.draft_status === "done";
 
   type M = { week: number; home_team_id: string; away_team_id: string; home_points: number | null; away_points: number | null; is_playoff: boolean };
   let all: M[] = [];
   let standings: { fantasy_team_id: string; wins: number; losses: number; ties: number; points_for: number; points_against: number; rank: number }[] = [];
   let finalWeeks = new Set<number>();
-  if (league.draft_status === "done") {
+  let thisWeek: Awaited<ReturnType<typeof getWeekBoard>> | null = null;
+  if (inSeason) {
     const supabase = await createClient();
-    const [{ data: m, error }, { data: st, error: e2 }, { data: sw, error: e3 }] = await Promise.all([
+    const [{ data: m, error }, { data: st, error: e2 }, { data: sw, error: e3 }, cur] = await Promise.all([
       supabase
         .from("matchups")
         .select("week, home_team_id, away_team_id, home_points, away_points, is_playoff")
@@ -47,17 +49,20 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
         .order("id"),
       supabase.rpc("league_standings", { p_league: id }),
       supabase.from("stat_weeks").select("week").eq("season", league.season).eq("is_final", true),
+      getCurrentWeek(id),
     ]);
     const err = error ?? e2 ?? e3;
     if (err) throw new Error(`Couldn't load the schedule: ${err.message}`);
     all = (m ?? []) as M[];
     standings = (st ?? []) as typeof standings;
     finalWeeks = new Set((sw ?? []).map((w) => w.week));
+    thisWeek = await getWeekBoard(league, cur);
   }
   const matchups = all.filter((m) => !m.is_playoff);
   const playoffs = all.filter((m) => m.is_playoff);
   const weeks = [...new Set(matchups.map((m) => m.week))];
   const anyFinal = finalWeeks.size > 0;
+  const cut = teams.length >= 6 ? 4 : 2;
   // Champion: 6–8 teams = week-10 final winner; 4–5 teams = higher combined weeks 9+10.
   let champion: string | null = null;
   if (finalWeeks.has(10) && playoffs.length) {
@@ -72,6 +77,7 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
       champion = a > h ? w10[0].away_team_id : w10[0].home_team_id;
     }
   }
+  const otherTeamsIRun = mine.filter((tid) => tid !== myTeam?.id);
 
   return (
     <>
@@ -80,122 +86,107 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
       >
         {league.name}
       </H1>
-      <LeagueTabs leagueId={league.id} active="overview" myTeamId={myTeam?.id} drafted={league.draft_status === "done"} />
+      <LeagueTabs
+        leagueId={league.id}
+        active="overview"
+        myTeamId={myTeam?.id}
+        drafted={inSeason}
+        drafting={league.draft_status === "in_progress"}
+      />
 
-      {/* Draft status / main call to action */}
-      <Card className="mb-5">
-        {league.draft_status === "not_started" && (
+      {/* Before / during the draft: the one thing to do next. */}
+      {league.draft_status === "not_started" && (
+        <Card className="mb-5">
           <div className="space-y-3">
             <div>
-              <div className="text-sm font-medium text-zinc-500">Invite code</div>
-              <div className="font-mono text-3xl font-bold tracking-[0.3em] text-zinc-900">{league.invite_code}</div>
-              <p className="mt-1 text-sm text-zinc-600">
-                Friends sign up, tap <span className="font-semibold">Join with a code</span>, and enter this.
+              <div className="text-sm font-medium text-muted">Invite code</div>
+              <div className="font-mono text-3xl font-bold tracking-[0.3em] text-ink">{league.invite_code}</div>
+              <p className="mt-1 text-sm text-muted">
+                Friends sign up, tap <span className="font-semibold text-ink">Join with a code</span>, and enter this.
               </p>
             </div>
             {isCommish && (
-              <div className="border-t border-zinc-100 pt-3">
-                <ActionForm
-                  action={startDraft}
-                  submitLabel="Start the draft"
-                  pendingLabel="Starting…"
-                  buttonClassName={btn}
-                  className="space-y-2"
-                >
+              <div className="border-t border-line-soft pt-3">
+                <ActionForm action={startDraft} submitLabel="Start the draft" pendingLabel="Starting…" buttonClassName={btn} className="space-y-2">
                   <input type="hidden" name="league_id" value={league.id} />
-                  <p className="text-sm text-zinc-600">
+                  <p className="text-sm text-muted">
                     Needs at least 4 teams. Draft order is randomized when you start, and teams can&apos;t join after.
                   </p>
                 </ActionForm>
               </div>
             )}
-            {!isCommish && <p className="text-sm text-zinc-600">Waiting for the commissioner to start the draft.</p>}
+            {!isCommish && <p className="text-sm text-muted">Waiting for the commissioner to start the draft.</p>}
           </div>
-        )}
-        {league.draft_status === "in_progress" && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold">The draft is live</div>
-              <div className="text-sm text-zinc-600">12 rounds, snake order.</div>
-            </div>
-            <Link href={`/leagues/${league.id}/draft`} className={btn}>
-              Go to the draft room
-            </Link>
+        </Card>
+      )}
+      {league.draft_status === "in_progress" && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-card bg-ink p-4 text-white">
+          <div>
+            <StatusPill tone="live">Draft is live</StatusPill>
+            <div className="mt-1.5 text-sm text-ink-muted">12 rounds, snake order.</div>
           </div>
-        )}
-        {league.draft_status === "done" && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <div className="font-semibold">Draft complete</div>
-              <div className="text-sm text-zinc-600">Set your lineup each week and claim free agents on the Players tab.</div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {myTeam && (
-                <Link href={`/leagues/${league.id}/team/${myTeam.id}`} className={btn}>
-                  My team &amp; lineup
-                </Link>
-              )}
-              {mine
-                .filter((tid) => tid !== myTeam?.id)
-                .map((tid) => (
-                  <Link key={tid} href={`/leagues/${league.id}/team/${tid}`} className={btnGhost}>
-                    {teamName(tid)}
-                  </Link>
-                ))}
-              <Link href={`/leagues/${league.id}/draft`} className={btnGhost}>
-                Draft results
-              </Link>
-            </div>
-          </div>
-        )}
-      </Card>
+          <Link href={`/leagues/${league.id}/draft`} className={btn}>
+            Go to the draft room
+          </Link>
+        </div>
+      )}
 
       {champion && (
-        <Card className="mb-5 border-amber-300 bg-amber-50">
-          <div className="text-xs font-bold uppercase tracking-wide text-amber-700">League champion</div>
-          <div className="text-2xl font-extrabold">🏆 {teamName(champion)}</div>
-        </Card>
+        <div className="mb-5 rounded-card border border-[#e9cf8a] bg-[#fdf6e3] p-4">
+          <div className="font-display text-[13px] font-bold uppercase tracking-[0.1em] text-warn">League champion</div>
+          <div className="flex items-center gap-2 font-display text-3xl font-extrabold">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-warn" aria-hidden="true">
+              <path d="M8 4h8v5a4 4 0 0 1-8 0zM5 5h3M16 5h3M12 13v4M8 20h8" />
+            </svg>
+            {teamName(champion)}
+          </div>
+        </div>
       )}
 
       {/* Standings */}
-      {league.draft_status === "done" && (
+      {inSeason && (
         <Card className="mb-5">
-          <H2>Standings</H2>
-          {!anyFinal && <p className="mb-2 text-xs text-zinc-500">Standings count once week 1 is final.</p>}
-          <div className="overflow-x-auto">
+          <H2 aside={!anyFinal ? <span className="text-xs text-muted">Counts once week 1 is final</span> : undefined}>Standings</H2>
+          <div className="-mx-4 overflow-x-auto sm:-mx-5">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs text-zinc-500">
-                  <th className="py-1 pr-2">#</th>
-                  <th className="py-1 pr-2">Team</th>
-                  <th className="py-1 pr-2 text-right">W-L-T</th>
-                  <th className="py-1 pr-2 text-right">PF</th>
-                  <th className="py-1 text-right">PA</th>
+                <tr className="text-left text-xs text-muted">
+                  <th scope="col" className="py-1.5 pr-2 pl-4 font-medium sm:pl-5">#</th>
+                  <th scope="col" className="py-1.5 pr-2 font-medium">Team</th>
+                  <th scope="col" className="py-1.5 pr-2 text-right font-medium">W-L-T</th>
+                  <th scope="col" className="py-1.5 pr-2 text-right font-medium">PF</th>
+                  <th scope="col" className="py-1.5 pr-4 text-right font-medium sm:pr-5">PA</th>
                 </tr>
               </thead>
               <tbody>
                 {standings.map((s) => {
-                  const cut = teams.length >= 6 ? 4 : 2;
+                  const me = s.fantasy_team_id === myTeam?.id;
+                  const lastIn = anyFinal && s.rank === cut;
                   return (
-                    <tr key={s.fantasy_team_id} className={`border-t border-zinc-100 ${s.fantasy_team_id === myTeam?.id ? "font-semibold" : ""}`}>
-                      <td className="py-1.5 pr-2 text-zinc-500">{s.rank}</td>
-                      <td className="py-1.5 pr-2">
-                        {teamName(s.fantasy_team_id)}
-                        {anyFinal && s.rank <= cut && <span className="ml-1.5 text-[10px] font-bold text-emerald-700">PLAYOFF SPOT</span>}
+                    <tr
+                      key={s.fantasy_team_id}
+                      className={`border-t border-line-soft ${me ? "bg-brand-soft font-semibold" : ""} ${lastIn ? "border-b-2 border-b-brand border-dashed" : ""}`}
+                    >
+                      <td className="numeral py-2 pr-2 pl-4 text-base text-muted sm:pl-5">{s.rank}</td>
+                      <td className="py-2 pr-2">
+                        <Link href={`/leagues/${league.id}/team/${s.fantasy_team_id}`} className="hover:underline">
+                          {teamName(s.fantasy_team_id)}
+                        </Link>
+                        {me && <span className="ml-1.5 text-xs font-semibold text-brand">You</span>}
                       </td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">
+                      <td className="numeral py-2 pr-2 text-right text-base">
                         {s.wins}-{s.losses}-{s.ties}
                       </td>
-                      <td className="py-1.5 pr-2 text-right tabular-nums">{Number(s.points_for).toFixed(1)}</td>
-                      <td className="py-1.5 text-right tabular-nums">{Number(s.points_against).toFixed(1)}</td>
+                      <td className="numeral py-2 pr-2 text-right text-base">{fmt(Number(s.points_for))}</td>
+                      <td className="numeral py-2 pr-4 text-right text-base text-muted sm:pr-5">{fmt(Number(s.points_against))}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-zinc-500">
-            Top {teams.length >= 6 ? 4 : 2} make the playoffs (weeks 9–10). Tiebreaker: points for.
+          <p className="mt-2 text-xs text-muted">
+            Top {cut} make the playoffs (weeks 9–10), above the dashed line. Tiebreaker: points for.
           </p>
         </Card>
       )}
@@ -206,17 +197,19 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
           <H2>Playoffs</H2>
           <div className="space-y-2">
             {playoffs.map((m, i) => (
-              <div key={i} className="rounded-lg border border-zinc-100 p-3 text-sm">
-                <div className="mb-1 text-xs font-semibold uppercase text-zinc-500">
+              <div key={i} className="rounded-card border border-line-soft p-3 text-sm">
+                <div className="mb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-muted">
                   Week {m.week} · {teams.length >= 6 ? (m.week === 9 ? "Semifinal" : "Championship") : "Championship (weeks 9 + 10 combined)"}
                 </div>
                 <div className="flex justify-between">
                   <span>{teamName(m.away_team_id)}</span>
-                  <span className="tabular-nums">{m.away_points !== null ? Number(m.away_points).toFixed(2) : "–"}</span>
+                  <span className="numeral text-base">{m.away_points !== null ? Number(m.away_points).toFixed(2) : "–"}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>{teamName(m.home_team_id)} <span className="text-xs text-zinc-400">(higher seed)</span></span>
-                  <span className="tabular-nums">{m.home_points !== null ? Number(m.home_points).toFixed(2) : "–"}</span>
+                  <span>
+                    {teamName(m.home_team_id)} <span className="text-xs text-muted">(higher seed)</span>
+                  </span>
+                  <span className="numeral text-base">{m.home_points !== null ? Number(m.home_points).toFixed(2) : "–"}</span>
                 </div>
               </div>
             ))}
@@ -224,40 +217,65 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
         </Card>
       )}
 
-      {/* Commissioner tools */}
-      {isCommish && league.draft_status === "done" && (
+      {/* This week at a glance */}
+      {thisWeek && thisWeek.matchups.length > 0 && (
         <Card className="mb-5">
-          <H2>Commissioner tools</H2>
-          <div className="flex flex-wrap gap-2">
-            <Link href={`/leagues/${league.id}/trade`} className={btnGhost}>
-              Enter a trade
-            </Link>
-            <Link href={`/leagues/${league.id}/players`} className={btnGhost}>
-              Waivers (run now)
-            </Link>
-          </div>
+          <H2
+            aside={
+              <Link href={`/leagues/${league.id}/matchups`} className="text-sm font-semibold text-brand hover:underline">
+                Open matchups
+              </Link>
+            }
+          >
+            Week {thisWeek.week}
+          </H2>
+          <ul className="divide-y divide-line-soft">
+            {thisWeek.matchups.map((m) => {
+              const o = orient(m, myTeam?.id);
+              const involvesMe = mine.includes(m.home_team_id) || mine.includes(m.away_team_id);
+              return (
+                <li key={m.id} className={`grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 py-2 text-sm ${involvesMe ? "font-semibold" : ""}`}>
+                  <span className="truncate">{teamName(o.leftId)}</span>
+                  <span className="numeral text-base">
+                    {fmt(o.leftPts)} <span className="text-muted">–</span> {fmt(o.rightPts)}
+                  </span>
+                  <span className="truncate text-right">{teamName(o.rightId)}</span>
+                </li>
+              );
+            })}
+          </ul>
         </Card>
       )}
 
       {/* Teams */}
       <Card className="mb-5">
-        <H2>Teams</H2>
-        <ul className="divide-y divide-zinc-100">
+        <H2
+          aside={
+            inSeason ? (
+              <Link href={`/leagues/${league.id}/draft`} className="text-sm font-semibold text-brand hover:underline">
+                Draft results
+              </Link>
+            ) : undefined
+          }
+        >
+          Teams
+        </H2>
+        <ul className="divide-y divide-line-soft">
           {teams.map((t) => (
             <li key={t.id} className="flex items-center justify-between gap-3 py-2.5">
               <div className="min-w-0">
                 <div className="truncate font-medium">
-                  {t.draft_slot && <span className="mr-2 text-xs text-zinc-400">#{t.draft_slot}</span>}
-                  {league.draft_status === "done" ? (
+                  {t.draft_slot && <span className="numeral mr-2 text-sm text-muted">#{t.draft_slot}</span>}
+                  {inSeason ? (
                     <Link href={`/leagues/${league.id}/team/${t.id}`} className="hover:underline">
                       {t.name}
                     </Link>
                   ) : (
                     t.name
                   )}
-                  {t.owner_id === profile.id && <span className="ml-2 text-xs font-semibold text-emerald-700">You</span>}
+                  {t.owner_id === profile.id && <span className="ml-2 text-xs font-semibold text-brand">You</span>}
                 </div>
-                <div className="truncate text-xs text-zinc-500">{teamOwnerLabel(t)}</div>
+                <div className="truncate text-xs text-muted">{teamOwnerLabel(t)}</div>
               </div>
               {isCommish && league.draft_status === "not_started" && t.owner_id !== profile.id && (
                 <ActionForm action={removeTeam} submitLabel="Remove" pendingLabel="…" buttonClassName={btnDanger} className="">
@@ -269,33 +287,33 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
           ))}
         </ul>
         {isCommish && league.draft_status === "not_started" && teams.length < league.max_teams && (
-          <div className="mt-4 border-t border-zinc-100 pt-4">
-            <div className="mb-2 text-sm font-medium text-zinc-700">Add a team you run</div>
-            <p className="mb-2 text-xs text-zinc-500">
+          <div className="mt-4 border-t border-line-soft pt-4">
+            <div className="mb-2 text-sm font-medium">Add a team you run</div>
+            <p className="mb-2 text-xs text-muted">
               For testing on your own, or for a friend who hasn&apos;t signed up. You&apos;ll make its picks and set its
               lineup.
             </p>
             <ActionForm action={addUnclaimedTeam} submitLabel="Add team" buttonClassName={btnGhost} className="flex flex-wrap gap-2">
               <input type="hidden" name="league_id" value={league.id} />
-              <input name="team_name" required minLength={2} maxLength={40} placeholder="Team name" className={`${input} max-w-xs`} />
+              <input name="team_name" required minLength={2} maxLength={40} placeholder="Team name" aria-label="Team name" className={`${input} max-w-xs`} />
             </ActionForm>
           </div>
         )}
       </Card>
 
-      {/* Schedule */}
+      {/* Full schedule, collapsed */}
       {weeks.length > 0 && (
-        <Card className="mb-5">
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold text-zinc-900">Schedule</h2>
-            <Link href={`/leagues/${league.id}/matchups`} className="text-sm font-medium text-emerald-700">
-              Live matchups →
-            </Link>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+        <details className="group mb-5 rounded-card border border-line bg-surface shadow-card">
+          <summary className="no-marker flex min-h-12 cursor-pointer items-center justify-between px-4 sm:px-5">
+            <span className="font-display text-[15px] font-bold uppercase tracking-[0.08em] text-muted">Full schedule</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-muted transition-transform group-open:rotate-180" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" />
+            </svg>
+          </summary>
+          <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-5 sm:pb-5">
             {weeks.map((w) => (
-              <div key={w} className="rounded-lg border border-zinc-100 p-3">
-                <div className="mb-1 text-xs font-semibold uppercase text-zinc-500">Week {w}</div>
+              <div key={w} className="rounded-card border border-line-soft p-3">
+                <div className="mb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-muted">Week {w}</div>
                 {matchups
                   .filter((m) => m.week === w)
                   .map((m, i) => {
@@ -304,10 +322,10 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
                     return (
                       <div key={i} className={`flex justify-between gap-2 text-sm ${involvesMe ? "font-semibold" : ""}`}>
                         <span className="truncate">
-                          {teamName(m.away_team_id)} <span className="text-zinc-400">at</span> {teamName(m.home_team_id)}
+                          {teamName(m.away_team_id)} <span className="text-muted">at</span> {teamName(m.home_team_id)}
                         </span>
                         {done && (
-                          <span className="shrink-0 tabular-nums text-zinc-600">
+                          <span className="numeral shrink-0 text-base text-muted">
                             {Number(m.away_points).toFixed(1)}–{Number(m.home_points).toFixed(1)}
                           </span>
                         )}
@@ -316,20 +334,45 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
                   })}
               </div>
             ))}
+            <p className="text-xs text-muted sm:col-span-2">Weeks 9–10 are the playoffs (set after week 8).</p>
           </div>
-          <p className="mt-3 text-xs text-zinc-500">Weeks 9–10 are the playoffs (set after week 8).</p>
-        </Card>
+        </details>
       )}
 
-      {/* Rename my team */}
-      {myTeam && (
+      {/* Settings: commissioner tools + your team name */}
+      {((isCommish && inSeason) || myTeam) && (
         <Card>
-          <H2>Your team name</H2>
-          <ActionForm action={renameTeam} submitLabel="Save" buttonClassName={btnGhost} className="flex flex-wrap items-start gap-2">
-            <input type="hidden" name="league_id" value={league.id} />
-            <input type="hidden" name="team_id" value={myTeam.id} />
-            <input name="name" defaultValue={myTeam.name} required minLength={2} maxLength={40} className={`${input} max-w-xs`} />
-          </ActionForm>
+          <H2>League settings</H2>
+          {isCommish && inSeason && (
+            <div className="mb-4">
+              <div className="mb-2 text-sm font-medium">Commissioner tools</div>
+              <div className="flex flex-wrap gap-2">
+                <Link href={`/leagues/${league.id}/trade`} className={btnGhost}>
+                  Enter a trade
+                </Link>
+                <Link href={`/leagues/${league.id}/players`} className={btnGhost}>
+                  Waivers (run now)
+                </Link>
+                {otherTeamsIRun.map((tid) => (
+                  <Link key={tid} href={`/leagues/${league.id}/team/${tid}`} className={btnGhost}>
+                    {teamName(tid)} lineup
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+          {myTeam && (
+            <div className={isCommish && inSeason ? "border-t border-line-soft pt-4" : ""}>
+              <label htmlFor="team-name" className="mb-2 block text-sm font-medium">
+                Your team name
+              </label>
+              <ActionForm action={renameTeam} submitLabel="Save" buttonClassName={btnGhost} className="flex flex-wrap items-start gap-2">
+                <input type="hidden" name="league_id" value={league.id} />
+                <input type="hidden" name="team_id" value={myTeam.id} />
+                <input id="team-name" name="name" defaultValue={myTeam.name} required minLength={2} maxLength={40} className={`${input} max-w-xs`} />
+              </ActionForm>
+            </div>
+          )}
         </Card>
       )}
     </>

@@ -52,17 +52,17 @@ async function GamesContent({ searchParams }: { searchParams: Props["searchParam
         <H2>
           {season} · Week {week} games
         </H2>
-        {(games ?? []).length === 0 && <p className="text-sm text-zinc-500">No games entered for this week yet.</p>}
-        <ul className="divide-y divide-zinc-100">
+        {(games ?? []).length === 0 && <p className="text-sm text-muted">No games entered for this week yet.</p>}
+        <ul className="divide-y divide-line-soft">
           {(games ?? []).map((g) => (
             <li key={g.id} className="py-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div>
                   <div className="font-semibold">
                     {abbr.get(g.away_team_id)} at {abbr.get(g.home_team_id)}
-                    {g.is_final && <span className="ml-2 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">Final</span>}
+                    {g.is_final && <span className="ml-2 rounded bg-ground px-1.5 py-0.5 text-xs text-muted">Final</span>}
                   </div>
-                  <div className="text-xs text-zinc-500">{formatEastern(g.kickoff_at)}</div>
+                  <div className="text-xs text-muted">{formatEastern(g.kickoff_at)}</div>
                 </div>
                 <ActionForm action={deleteGame} submitLabel="Delete" pendingLabel="…" buttonClassName={btnDanger} className="">
                   <input type="hidden" name="game_id" value={g.id} />
@@ -71,11 +71,11 @@ async function GamesContent({ searchParams }: { searchParams: Props["searchParam
               <ActionForm action={saveGameScore} submitLabel="Save score" buttonClassName={btnGhost} className="flex flex-wrap items-end gap-2">
                 <input type="hidden" name="game_id" value={g.id} />
                 <div className="w-24">
-                  <label className="text-xs text-zinc-500">{abbr.get(g.away_team_id)}</label>
+                  <label className="text-xs text-muted">{abbr.get(g.away_team_id)}</label>
                   <input name="away_score" type="number" min={0} defaultValue={g.away_score ?? ""} className={input} />
                 </div>
                 <div className="w-24">
-                  <label className="text-xs text-zinc-500">{abbr.get(g.home_team_id)}</label>
+                  <label className="text-xs text-muted">{abbr.get(g.home_team_id)}</label>
                   <input name="home_score" type="number" min={0} defaultValue={g.home_score ?? ""} className={input} />
                 </div>
               </ActionForm>
@@ -87,7 +87,7 @@ async function GamesContent({ searchParams }: { searchParams: Props["searchParam
       <Card>
         <H2>Add a game</H2>
         {teams.length < 2 ? (
-          <p className="text-sm text-zinc-600">Add this season&apos;s UFL teams first (Players &amp; teams tab).</p>
+          <p className="text-sm text-muted">Add this season&apos;s UFL teams first (Players &amp; teams tab).</p>
         ) : (
           <ActionForm action={addGame} submitLabel="Add game" buttonClassName={btn} className="grid gap-3 sm:grid-cols-2">
             <input type="hidden" name="season" value={season} />

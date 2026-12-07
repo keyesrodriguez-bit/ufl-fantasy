@@ -3,7 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Player, Position } from "@/lib/league";
-import { Card, H2, PosBadge, btn, btnGhost, input } from "@/components/ui";
+import { Card, H2, PosBadge, btn, btnGhost, chip, input } from "@/components/ui";
 import { cancelClaim, moveClaim, submitClaim } from "../../actions";
 
 export type Claim = {
@@ -44,7 +44,7 @@ export function FreeAgents({
       <H2>Free agents</H2>
 
       {picked && (
-        <form action={action} className="mb-4 space-y-3 rounded-lg border border-emerald-300 bg-emerald-50 p-3">
+        <form action={action} className="mb-4 space-y-3 rounded-md border border-brand/50 bg-brand-soft p-3">
           <input type="hidden" name="league_id" value={leagueId} />
           <input type="hidden" name="team_id" value={teamId} />
           <input type="hidden" name="add_player_id" value={picked.id} />
@@ -54,7 +54,7 @@ export function FreeAgents({
             <span className="font-medium">{picked.full_name}</span>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-zinc-700">
+            <label className="mb-1 block text-xs font-medium text-ink">
               Drop {rosterFull ? "(required, your roster is full)" : "(optional)"}
             </label>
             <select name="drop_player_id" className={input} required={rosterFull} defaultValue="">
@@ -74,8 +74,8 @@ export function FreeAgents({
               Cancel
             </button>
           </div>
-          {state?.error && <p className="text-sm font-medium text-red-700">{state.error}</p>}
-          {state?.ok && <p className="text-sm text-emerald-800">{state.ok}</p>}
+          {state?.error && <p className="text-sm font-medium text-danger">{state.error}</p>}
+          {state?.ok && <p className="text-sm text-brand">{state.ok}</p>}
         </form>
       )}
 
@@ -86,20 +86,20 @@ export function FreeAgents({
             <button
               key={p}
               onClick={() => setPos(p)}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ${pos === p ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-700"}`}
+              className={chip(pos === p)}
             >
               {p}
             </button>
           ))}
         </div>
       </div>
-      <ul className="max-h-[55vh] divide-y divide-zinc-100 overflow-y-auto">
+      <ul className="max-h-[55vh] divide-y divide-line-soft overflow-y-auto">
         {list.map((p) => (
           <li key={p.id} className="flex items-center gap-3 py-2">
             <PosBadge pos={p.position} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">{p.full_name}</div>
-              <div className="text-xs text-zinc-500">{p.ufl_team?.abbrev ?? "FA"}</div>
+              <div className="text-xs text-muted">{p.ufl_team?.abbrev ?? "FA"}</div>
             </div>
             <button
               onClick={() => {
@@ -112,17 +112,17 @@ export function FreeAgents({
             </button>
           </li>
         ))}
-        {list.length === 0 && <li className="py-4 text-sm text-zinc-500">No free agents match.</li>}
+        {list.length === 0 && <li className="py-4 text-sm text-muted">No free agents match.</li>}
       </ul>
     </Card>
   );
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  won: "text-emerald-700",
-  lost: "text-zinc-500",
-  invalid: "text-red-700",
-  cancelled: "text-zinc-400",
+  won: "text-brand",
+  lost: "text-muted",
+  invalid: "text-danger",
+  cancelled: "text-muted",
 };
 
 export function MyClaims({
@@ -154,46 +154,46 @@ export function MyClaims({
       {pending.length > 0 && (
         <ol className="mb-3 space-y-2">
           {pending.map((c, i) => (
-            <li key={c.id} className="flex items-center gap-2 rounded-lg border border-zinc-200 p-2 text-sm">
-              <span className="w-5 text-center font-bold text-zinc-400">{i + 1}</span>
+            <li key={c.id} className="flex items-center gap-2 rounded-md border border-line p-2 text-sm">
+              <span className="w-5 text-center font-bold text-muted">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate">
-                  <span className="font-semibold text-emerald-700">+</span> {names[c.add_player_id]}
+                  <span className="font-semibold text-brand">+</span> {names[c.add_player_id]}
                 </div>
                 {c.drop_player_id && (
-                  <div className="truncate text-xs text-zinc-500">
-                    <span className="font-semibold text-red-600">−</span> {names[c.drop_player_id]}
+                  <div className="truncate text-xs text-muted">
+                    <span className="font-semibold text-danger">−</span> {names[c.drop_player_id]}
                   </div>
                 )}
               </div>
-              <button disabled={busy || i === 0} onClick={() => run(() => moveClaim(leagueId, c.id, -1))} className="px-1.5 text-zinc-500 disabled:opacity-30" aria-label="Move up">
+              <button disabled={busy || i === 0} onClick={() => run(() => moveClaim(leagueId, c.id, -1))} className="px-1.5 text-muted disabled:opacity-30" aria-label="Move up">
                 ▲
               </button>
-              <button disabled={busy || i === pending.length - 1} onClick={() => run(() => moveClaim(leagueId, c.id, 1))} className="px-1.5 text-zinc-500 disabled:opacity-30" aria-label="Move down">
+              <button disabled={busy || i === pending.length - 1} onClick={() => run(() => moveClaim(leagueId, c.id, 1))} className="px-1.5 text-muted disabled:opacity-30" aria-label="Move down">
                 ▼
               </button>
-              <button disabled={busy} onClick={() => run(() => cancelClaim(leagueId, c.id))} className="text-xs font-semibold text-red-700">
+              <button disabled={busy} onClick={() => run(() => cancelClaim(leagueId, c.id))} className="text-xs font-semibold text-danger">
                 Cancel
               </button>
             </li>
           ))}
         </ol>
       )}
-      {pending.length > 1 && <p className="mb-3 text-xs text-zinc-500">Your #1 claim is tried first each round.</p>}
+      {pending.length > 1 && <p className="mb-3 text-xs text-muted">Your #1 claim is tried first each round.</p>}
       {recent.length > 0 && (
         <>
-          <div className="mb-1 text-xs font-semibold uppercase text-zinc-500">Recent results</div>
+          <div className="mb-1 text-xs font-semibold uppercase text-muted">Recent results</div>
           <ul className="space-y-1 text-sm">
             {recent.map((c) => (
               <li key={c.id}>
                 <span className={`font-semibold capitalize ${STATUS_STYLE[c.status] ?? ""}`}>{c.status}</span>: {names[c.add_player_id]}
-                {c.note && c.status !== "won" && <span className="text-xs text-zinc-500"> · {c.note}</span>}
+                {c.note && c.status !== "won" && <span className="text-xs text-muted"> · {c.note}</span>}
               </li>
             ))}
           </ul>
         </>
       )}
-      {err && <p className="mt-2 text-sm text-red-700">{err}</p>}
+      {err && <p className="mt-2 text-sm text-danger">{err}</p>}
     </Card>
   );
 }
