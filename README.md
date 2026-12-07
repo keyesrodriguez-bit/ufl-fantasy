@@ -1,36 +1,27 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# UFL Fantasy
 
-## Getting Started
+Redraft, head-to-head fantasy football for the United Football League (spring league). Built for a 4–8 team friends league.
 
-First, run the development server:
+**Stack:** Next.js 16 (App Router, TypeScript, Tailwind) · Supabase (Postgres + Auth) · Vercel (Hobby)
+
+## Run locally
 
 ```bash
+cp .env.example .env.local   # fill in the publishable key from Supabase → Settings → API Keys
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Project docs
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `docs/rules-spec-v2.md`: league rules (roster, scoring, waivers, playoffs)
+- `supabase/schema-v2.sql`: database tables
+- `supabase/policies-and-seed.sql`: Row Level Security rules + 2026 team seed
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Status
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [x] Phase 0/1: rules, schema, database live
+- [ ] Phase 2: logins, leagues, draft room, lineups
+- [ ] Phase 3: stat entry + scoring engine + waivers
+- [ ] Phase 4: dry run on the 2026 season
+- [ ] Phase 5: launch for the 2027 season (draft week Mar 22–25)
