@@ -34,16 +34,17 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   const weeks = league.settings.weeks ?? 10;
 
   // Games tell us the current week and which players are locked.
-  const { data: games } = await supabase
+  const { data: games, error: gamesError } = await supabase
     .from("ufl_games")
     .select("week, home_team_id, away_team_id, kickoff_at")
     .eq("season", league.season);
+  if (gamesError) throw new Error(`Couldn't load the UFL schedule: ${gamesError.message}`);
   const { currentWeek, week, lockedUflTeams } = weekContext(games ?? [], weeks, sp.week);
 
-  const [{ data: roster }, { data: lineup }, { data: matchup }] = await Promise.all([
+  const [{ data: roster, error: e1 }, { data: lineup, error: e2 }, { data: matchup, error: e3 }] = await Promise.all([
     supabase
       .from("roster_spots")
-      .select(`player:players(${PLAYER_SELECT}, ufl_team_id)`)
+      .select(`player:players!roster_spots_player_id_fkey(${PLAYER_SELECT}, ufl_team_id)`)
       .eq("fantasy_team_id", teamId)
       .returns<{ player: Player & { ufl_team_id: number | null } }[]>(),
     supabase.from("lineups").select("slot, player_id").eq("fantasy_team_id", teamId).eq("week", week),
@@ -56,6 +57,8 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
       .maybeSingle(),
   ]);
 
+  const loadError = e1 ?? e2 ?? e3;
+  if (loadError) throw new Error(`Couldn't load this team: ${loadError.message}`);
   const players = (roster ?? []).map((r) => r.player);
   const order: Record<string, number> = { QB: 0, RB: 1, WR: 2, TE: 3, K: 4, DST: 5 };
   players.sort((a, b) => order[a.position] - order[b.position] || a.full_name.localeCompare(b.full_name));

@@ -44,10 +44,13 @@ async function HomeContent() {
   }
 
   const supabase = await createClient();
-  const { data: leagues } = await supabase
+  // "fantasy_teams!fantasy_teams_league_id_fkey": leagues and teams are linked several ways
+  // (directly, and through draft picks / rosters / matchups), so name the exact link.
+  const { data: leagues, error } = await supabase
     .from("leagues")
-    .select("id, name, season, draft_status, max_teams, fantasy_teams(count)")
+    .select("id, name, season, draft_status, max_teams, fantasy_teams!fantasy_teams_league_id_fkey(count)")
     .order("created_at", { ascending: false });
+  if (error) throw new Error(`Couldn't load your leagues: ${error.message}`);
 
   return (
     <>

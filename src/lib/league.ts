@@ -32,24 +32,26 @@ export type Player = {
   ufl_team: { abbrev: string } | null;
 };
 
-export const PLAYER_SELECT = "id, full_name, position, is_test, ufl_team:ufl_teams(abbrev)";
+export const PLAYER_SELECT = "id, full_name, position, is_test, ufl_team:ufl_teams!players_ufl_team_id_fkey(abbrev)";
 
 export async function getLeague(id: string) {
   const supabase = await createClient();
-  const { data: league } = await supabase
+  const { data: league, error } = await supabase
     .from("leagues")
     .select("id, name, season, commissioner_id, invite_code, max_teams, draft_status, settings")
     .eq("id", id)
     .maybeSingle<League>();
+  if (error) throw new Error(`Couldn't load the league: ${error.message}`);
   if (!league) return null;
 
-  const { data: teams } = await supabase
+  const { data: teams, error: teamsError } = await supabase
     .from("fantasy_teams")
-    .select("id, name, owner_id, draft_slot, owner:profiles(display_name)")
+    .select("id, name, owner_id, draft_slot, owner:profiles!fantasy_teams_owner_id_fkey(display_name)")
     .eq("league_id", id)
     .order("draft_slot", { ascending: true, nullsFirst: false })
     .order("created_at")
     .returns<Team[]>();
+  if (teamsError) throw new Error(`Couldn't load the teams: ${teamsError.message}`);
 
   return { league, teams: teams ?? [] };
 }

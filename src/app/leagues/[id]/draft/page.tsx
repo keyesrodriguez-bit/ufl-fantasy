@@ -25,7 +25,7 @@ async function DraftContent({ params }: { params: PageProps<"/leagues/[id]/draft
   if (league.draft_status === "not_started") redirect(`/leagues/${id}`);
 
   const supabase = await createClient();
-  const [{ data: picks }, { data: players }] = await Promise.all([
+  const [{ data: picks, error: e1 }, { data: players, error: e2 }] = await Promise.all([
     supabase
       .from("draft_picks")
       .select("overall_pick, round, fantasy_team_id, player_id")
@@ -41,6 +41,8 @@ async function DraftContent({ params }: { params: PageProps<"/leagues/[id]/draft
       .order("full_name")
       .returns<Player[]>(),
   ]);
+
+  if (e1 || e2) throw new Error(`Couldn't load the draft: ${(e1 ?? e2)!.message}`);
 
   return (
     <>

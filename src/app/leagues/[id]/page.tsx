@@ -34,12 +34,13 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
   let matchups: { week: number; home_team_id: string; away_team_id: string }[] = [];
   if (league.draft_status === "done") {
     const supabase = await createClient();
-    const { data: m } = await supabase
+    const { data: m, error } = await supabase
       .from("matchups")
       .select("week, home_team_id, away_team_id")
       .eq("league_id", id)
       .order("week")
       .order("id");
+    if (error) throw new Error(`Couldn't load the schedule: ${error.message}`);
     matchups = m ?? [];
   }
   const weeks = [...new Set(matchups.map((m) => m.week))];

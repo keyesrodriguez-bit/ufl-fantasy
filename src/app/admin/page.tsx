@@ -27,11 +27,12 @@ async function AdminContent() {
   }
 
   const supabase = await createClient();
-  const [{ data: teams }, { data: players }] = await Promise.all([
+  const [{ data: teams, error: e1 }, { data: players, error: e2 }] = await Promise.all([
     supabase.from("ufl_teams").select("id, season, name, abbrev").order("season").order("name"),
     supabase.from("players").select("season, position, is_test"),
   ]);
 
+  if (e1 || e2) throw new Error(`Couldn't load the player pool: ${(e1 ?? e2)!.message}`);
   const summary = new Map<string, { real: number; test: number }>();
   for (const p of players ?? []) {
     const k = `${p.season} ${p.position}`;
