@@ -13,7 +13,12 @@ export type League = {
   invite_code: string;
   max_teams: number;
   draft_status: "not_started" | "in_progress" | "done";
-  settings: { weeks: number; regular_season_weeks: number; roster_size: number };
+  settings: {
+    weeks: number;
+    regular_season_weeks: number;
+    roster_size: number;
+    position_max: Partial<Record<Position, number>>;
+  };
 };
 
 export type Team = {

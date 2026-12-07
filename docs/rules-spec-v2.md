@@ -38,7 +38,7 @@ All players are drafted individually. **DST is the only team unit** (e.g. "Orlan
 | DST | 1 | Team DST |
 | Bench | 4 | Any (within the roster max) |
 
-**Roster max: 1 QB, 1 K, 1 DST** — all league sizes. No byes in the UFL, so no backups are needed. If your QB or K gets hurt, drop him and claim a replacement on waivers.
+**Roster max per position: QB 1, RB 4, WR 5, TE 3, K 1, DST 1** — all league sizes. No byes in the UFL, so no backup QB/K/DST is needed. If your QB or K gets hurt, drop him and claim a replacement on waivers. (Limits updated Dec 7, 2026.)
 
 Total roster: 12 players.
 
@@ -94,7 +94,7 @@ All adds go through waivers. **Priority is based on standings — worst team pic
 - **Priority is fixed for the week.** Winning a claim does *not* send you to the back; it only changes when standings update after each week is finalized.
 - **Claims:** submit as many as you want, ranked, each with an optional player to drop.
 - **Processing runs:** Wed, Thu, and Fri at 9 AM ET. Each run goes in rounds: in round 1, every team in priority order gets its top valid claim; round 2 repeats with the next claims; and so on until no claims are left.
-- **Invalid claims are skipped:** for example, a claim that would put you over the 1 QB / 1 K / 1 DST max or over 12 players without a drop.
+- **Invalid claims are skipped:** for example, a claim that would put you over a position max (QB 1, RB 4, WR 5, TE 3, K 1, DST 1) or over 12 players without a drop.
 - **Locks:** players whose game has kicked off can't be added or dropped until the following Tuesday.
 
 ---

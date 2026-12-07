@@ -56,6 +56,7 @@ async function DraftContent({ params }: { params: PageProps<"/leagues/[id]/draft
         myTeamIds={manageableTeamIds(league, teams, profile.id)}
         ownTeamId={teams.find((t) => t.owner_id === profile.id)?.id ?? null}
         isCommish={league.commissioner_id === profile.id}
+        positionMax={league.settings.position_max ?? {}}
       />
     </>
   );

@@ -10,7 +10,6 @@ export type Pick = { overall_pick: number; round: number; fantasy_team_id: strin
 type TeamLite = { id: string; name: string; draft_slot: number };
 
 const POSITIONS: (Position | "ALL")[] = ["ALL", "QB", "RB", "WR", "TE", "K", "DST"];
-const MAX_ONE: Position[] = ["QB", "K", "DST"];
 const POLL_MS = 4000;
 
 export function DraftRoom({
@@ -22,6 +21,7 @@ export function DraftRoom({
   myTeamIds,
   ownTeamId,
   isCommish,
+  positionMax,
 }: {
   leagueId: string;
   status: "in_progress" | "done";
@@ -31,6 +31,7 @@ export function DraftRoom({
   myTeamIds: string[];
   ownTeamId: string | null;
   isCommish: boolean;
+  positionMax: Partial<Record<Position, number>>;
 }) {
   const router = useRouter();
   const [pos, setPos] = useState<Position | "ALL">("ALL");
@@ -63,7 +64,8 @@ export function DraftRoom({
       .map((p) => playerById.get(p.player_id!))
       .filter(Boolean) as Player[];
   const focusRoster = focusTeamId ? rosterOf(focusTeamId) : [];
-  const focusHas = new Set(focusRoster.map((p) => p.position));
+  const focusCount = (pos: Position) => focusRoster.filter((p) => p.position === pos).length;
+  const atMax = (pos: Position) => positionMax[pos] !== undefined && focusCount(pos) >= positionMax[pos]!;
 
   const available = players.filter(
     (p) =>
@@ -75,6 +77,10 @@ export function DraftRoom({
   // Your next pick number (for "picks until you're up").
   const myNext = picks.find((p) => p.player_id === null && myTeamIds.includes(p.fantasy_team_id));
   const picksAway = current && myNext ? myNext.overall_pick - current.overall_pick : null;
+  const onDeck = !myTurn && picksAway === 1;
+
+  // Upcoming picks for the draft-order strip (current pick first).
+  const upcoming = picks.filter((p) => p.player_id === null).slice(0, 10);
 
   function draft(player: Player) {
     setError(null);
@@ -108,7 +114,9 @@ export function DraftRoom({
             ? "border-zinc-200 bg-white"
             : myTurn
               ? "border-emerald-400 bg-emerald-50"
-              : "border-zinc-200 bg-white"
+              : onDeck
+                ? "border-amber-300 bg-amber-50"
+                : "border-zinc-200 bg-white"
         }`}
       >
         {status === "done" || !current ? (
@@ -122,12 +130,15 @@ export function DraftRoom({
               <div className="text-lg font-bold">
                 {myTurn ? `You're on the clock: ${onClock?.name}` : `On the clock: ${onClock?.name}`}
               </div>
-              {!myTurn && picksAway !== null && picksAway > 0 && (
+              {onDeck && (
+                <div className="text-sm font-semibold text-amber-800">You&apos;re on deck. You pick next, so get your pick ready.</div>
+              )}
+              {!myTurn && !onDeck && picksAway !== null && picksAway > 0 && (
                 <div className="text-sm text-zinc-600">
                   You&apos;re up in {picksAway} pick{picksAway === 1 ? "" : "s"}.
                 </div>
               )}
-              {isCommish && !myTurn && (
+              {isCommish && !myTurn && canPick && (
                 <div className="text-sm text-zinc-600">As commissioner, you can make this pick for them.</div>
               )}
             </div>
@@ -144,6 +155,48 @@ export function DraftRoom({
           </p>
         )}
       </div>
+
+      {/* Draft order: upcoming picks, current first */}
+      {status === "in_progress" && upcoming.length > 0 && (
+        <div className="mb-4">
+          <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
+            <div className="whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-zinc-500">Draft order</div>
+            <div className="hidden text-xs text-zinc-500 sm:block">
+              Round {current?.round} goes{" "}
+              {picks
+                .filter((p) => p.round === current?.round)
+                .map((p) => teamById.get(p.fantasy_team_id)?.name)
+                .join(" → ")}
+            </div>
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {upcoming.map((p, i) => {
+              const mine = p.fantasy_team_id === ownTeamId;
+              const label = i === 0 ? "On the clock" : i === 1 ? "On deck" : `Rd ${p.round}`;
+              return (
+                <div
+                  key={p.overall_pick}
+                  className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs ${
+                    i === 0
+                      ? "border-emerald-400 bg-emerald-50"
+                      : i === 1
+                        ? "border-amber-300 bg-amber-50"
+                        : "border-zinc-200 bg-white"
+                  } ${mine ? "ring-2 ring-zinc-900" : ""}`}
+                >
+                  <div className="text-[10px] font-semibold uppercase text-zinc-500">
+                    #{p.overall_pick} · {label}
+                  </div>
+                  <div className={`font-medium ${mine ? "text-zinc-900" : "text-zinc-700"}`}>
+                    {teamById.get(p.fantasy_team_id)?.name}
+                    {mine && " (you)"}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Recent picks ticker */}
       {recent.length > 0 && (
@@ -200,7 +253,7 @@ export function DraftRoom({
             </div>
             <ul className="max-h-[60vh] divide-y divide-zinc-100 overflow-y-auto">
               {available.map((p) => {
-                const blocked = MAX_ONE.includes(p.position) && focusHas.has(p.position) && canPick;
+                const blocked = canPick && atMax(p.position);
                 return (
                   <li key={p.id} className="flex items-center gap-3 px-3 py-2">
                     <PosBadge pos={p.position} />
@@ -212,10 +265,10 @@ export function DraftRoom({
                       <button
                         onClick={() => draft(p)}
                         disabled={pending || blocked}
-                        title={blocked ? `Already has a ${p.position}` : undefined}
+                        title={blocked ? `Already at the max of ${positionMax[p.position]} ${p.position}` : undefined}
                         className={`${btn} px-3 py-1.5 text-xs`}
                       >
-                        {blocked ? `Has ${p.position}` : "Draft"}
+                        {blocked ? `Max ${p.position}` : "Draft"}
                       </button>
                     )}
                   </li>
@@ -229,6 +282,7 @@ export function DraftRoom({
             <RosterCard
               title={canPick && !myTurn ? `${teamById.get(focusTeamId)?.name} (picking for)` : teamById.get(focusTeamId)?.name ?? ""}
               roster={focusRoster}
+              positionMax={positionMax}
             />
           )}
         </div>
@@ -278,7 +332,7 @@ export function DraftRoom({
       {tab === "rosters" && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {order.map((t) => (
-            <RosterCard key={t.id} title={t.name} roster={rosterOf(t.id)} />
+            <RosterCard key={t.id} title={t.name} roster={rosterOf(t.id)} positionMax={positionMax} />
           ))}
         </div>
       )}
@@ -295,7 +349,15 @@ const NEEDS: { pos: Position; label: string; min: number }[] = [
   { pos: "DST", label: "DST", min: 1 },
 ];
 
-function RosterCard({ title, roster }: { title: string; roster: Player[] }) {
+function RosterCard({
+  title,
+  roster,
+  positionMax,
+}: {
+  title: string;
+  roster: Player[];
+  positionMax: Partial<Record<Position, number>>;
+}) {
   const count = (p: Position) => roster.filter((r) => r.position === p).length;
   const missing = NEEDS.filter((n) => count(n.pos) < n.min).map((n) => `${n.min - count(n.pos)} ${n.label}`);
   return (
@@ -304,7 +366,12 @@ function RosterCard({ title, roster }: { title: string; roster: Player[] }) {
         <div className="truncate font-semibold">{title}</div>
         <div className="text-xs text-zinc-500">{roster.length}/12</div>
       </div>
-      {missing.length > 0 && <div className="mb-2 text-xs text-amber-700">Still needs: {missing.join(", ")}</div>}
+      {missing.length > 0 && <div className="mb-1 text-xs text-amber-700">Still needs: {missing.join(", ")}</div>}
+      <div className="mb-2 text-[11px] text-zinc-500">
+        {(["QB", "RB", "WR", "TE", "K", "DST"] as Position[])
+          .map((p) => `${p} ${count(p)}/${positionMax[p] ?? "–"}`)
+          .join(" · ")}
+      </div>
       <ul className="space-y-1">
         {roster.map((p) => (
           <li key={p.id} className="flex items-center gap-2 text-sm">
