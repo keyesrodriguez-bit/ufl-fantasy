@@ -52,7 +52,8 @@ export function DraftRoom({
   const current = picks.find((p) => p.player_id === null) ?? null;
   const onClock = current ? teamById.get(current.fantasy_team_id) : null;
   const canPick = !!current && (myTeamIds.includes(current.fantasy_team_id) || isCommish);
-  const myTurn = !!current && myTeamIds.includes(current.fantasy_team_id);
+  // "Your" turn = your own team. Commissioner picking for an unclaimed team is shown separately.
+  const myTurn = !!current && current.fantasy_team_id === ownTeamId;
 
   // Roster of the team on the clock (or your own team when it's not your turn).
   const focusTeamId = canPick && current ? current.fantasy_team_id : (ownTeamId ?? myTeamIds[0] ?? teams[0]?.id);

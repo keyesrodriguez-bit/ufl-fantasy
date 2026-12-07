@@ -100,11 +100,18 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
               <div className="text-sm text-zinc-600">Set your lineup each week. Scoring arrives in Phase 3.</div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {mine.map((tid) => (
-                <Link key={tid} href={`/leagues/${league.id}/team/${tid}`} className={btn}>
-                  {mine.length > 1 ? teamName(tid) : "My team & lineup"}
+              {myTeam && (
+                <Link href={`/leagues/${league.id}/team/${myTeam.id}`} className={btn}>
+                  My team &amp; lineup
                 </Link>
-              ))}
+              )}
+              {mine
+                .filter((tid) => tid !== myTeam?.id)
+                .map((tid) => (
+                  <Link key={tid} href={`/leagues/${league.id}/team/${tid}`} className={btnGhost}>
+                    {teamName(tid)}
+                  </Link>
+                ))}
               <Link href={`/leagues/${league.id}/draft`} className={btnGhost}>
                 Draft results
               </Link>
