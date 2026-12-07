@@ -45,7 +45,7 @@ export function LeagueTabs({
   return (
     <>
       {/* Wider screens: segmented control (Home lives in the header wordmark). */}
-      <nav aria-label="League" className="mb-5 hidden gap-1 rounded-xl border border-line bg-surface p-1 text-sm font-semibold sm:flex">
+      <nav aria-label="League" className="mb-5 hidden gap-1 rounded-card bg-ink p-1 font-display text-[15px] font-bold uppercase tracking-[0.08em] sm:flex">
         {tabs
           .filter((t) => t.key !== "home")
           .map((t) => (
@@ -53,8 +53,8 @@ export function LeagueTabs({
               key={t.key}
               href={t.href}
               aria-current={active === t.key ? "page" : undefined}
-              className={`flex-1 rounded-lg px-3 py-2 text-center transition-colors ${
-                active === t.key ? "bg-ink text-white" : "text-muted hover:bg-ground hover:text-ink"
+              className={`flex-1 border-b-[3px] px-3 py-2 text-center transition-colors ${
+                active === t.key ? "border-win bg-ink-2 text-white" : "border-transparent text-ink-dim hover:text-white"
               }`}
             >
               {t.label}
@@ -65,7 +65,7 @@ export function LeagueTabs({
       {/* Phones: bottom tab bar. */}
       <nav
         aria-label="League"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-ground/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 bg-ink pb-[env(safe-area-inset-bottom)] sm:hidden"
       >
         <div className="mx-auto grid max-w-md" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
           {tabs.map((t) => {
@@ -75,11 +75,11 @@ export function LeagueTabs({
                 key={t.key}
                 href={t.href}
                 aria-current={on ? "page" : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] ${
-                  on ? "font-bold text-brand" : "font-medium text-muted"
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 border-t-[3px] font-display text-[12px] font-bold uppercase tracking-[0.08em] ${
+                  on ? "border-win text-white" : "border-transparent text-ink-dim"
                 }`}
               >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d={ICONS[t.key]} />
                 </svg>
                 {t.label}

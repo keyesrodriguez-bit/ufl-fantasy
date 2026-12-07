@@ -174,7 +174,7 @@ export function DraftRoom({
               return (
                 <div
                   key={p.overall_pick}
-                  className={`shrink-0 rounded-lg border px-3 py-1.5 text-xs ${
+                  className={`shrink-0 rounded-md border px-3 py-1.5 text-xs ${
                     i === 0
                       ? "border-brand/50 bg-brand-soft"
                       : i === 1
@@ -202,7 +202,7 @@ export function DraftRoom({
           {recent.map((p) => {
             const pl = playerById.get(p.player_id!);
             return (
-              <div key={p.overall_pick} className="shrink-0 rounded-lg border border-line bg-surface px-2.5 py-1.5">
+              <div key={p.overall_pick} className="shrink-0 rounded-md border border-line bg-surface px-2.5 py-1.5">
                 <span className="text-muted">#{p.overall_pick}</span>{" "}
                 <span className="font-medium">{pl?.full_name}</span>{" "}
                 <span className="text-muted">→ {teamById.get(p.fantasy_team_id)?.name}</span>
@@ -213,7 +213,7 @@ export function DraftRoom({
       )}
 
       {/* Tabs (mobile-friendly) */}
-      <div className="mb-3 flex gap-1 rounded-lg bg-ground p-1 text-sm font-medium">
+      <div className="mb-3 flex gap-1 rounded-md bg-ground p-1 text-sm font-medium">
         {(["players", "board", "rosters"] as const).map((t) => (
           <button
             key={t}
@@ -227,7 +227,7 @@ export function DraftRoom({
 
       {tab === "players" && (
         <div className="grid gap-4 lg:grid-cols-[1fr_280px]">
-          <div className="rounded-xl border border-line bg-surface">
+          <div className="rounded-card border border-line bg-surface">
             <div className="flex flex-wrap gap-2 border-b border-line-soft p-3">
               <input
                 value={query}
@@ -285,7 +285,7 @@ export function DraftRoom({
       )}
 
       {tab === "board" && (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+        <div className="overflow-x-auto rounded-card border border-line bg-surface">
           <table className="w-full min-w-[640px] text-xs">
             <thead>
               <tr className="bg-ground">
@@ -357,7 +357,7 @@ function RosterCard({
   const count = (p: Position) => roster.filter((r) => r.position === p).length;
   const missing = NEEDS.filter((n) => count(n.pos) < n.min).map((n) => `${n.min - count(n.pos)} ${n.label}`);
   return (
-    <div className="rounded-xl border border-line bg-surface p-3">
+    <div className="rounded-card border border-line bg-surface p-3">
       <div className="mb-2 flex items-baseline justify-between">
         <div className="truncate font-semibold">{title}</div>
         <div className="text-xs text-muted">{roster.length}/12</div>

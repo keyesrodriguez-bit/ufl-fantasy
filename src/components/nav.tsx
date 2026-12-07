@@ -9,17 +9,17 @@ export async function Nav() {
       {profile ? (
         <>
           {profile.is_admin && (
-            <Link href="/admin" className="rounded-md px-2.5 py-1.5 font-medium text-muted hover:bg-surface hover:text-ink">
+            <Link href="/admin" className="rounded-md px-2.5 py-1.5 font-medium text-ink-muted hover:bg-ink-2 hover:text-white">
               Admin
             </Link>
           )}
-          <span className="hidden px-2 text-muted sm:inline">{profile.display_name}</span>
+          <span className="hidden px-2 text-ink-dim sm:inline">{profile.display_name}</span>
           <form action={signOut}>
-            <button className="rounded-md px-2.5 py-1.5 font-medium text-muted hover:bg-surface hover:text-ink">Sign out</button>
+            <button className="rounded-md px-2.5 py-1.5 font-medium text-ink-muted hover:bg-ink-2 hover:text-white">Sign out</button>
           </form>
         </>
       ) : (
-        <Link href="/login" className="rounded-md px-2.5 py-1.5 font-semibold text-brand">
+        <Link href="/login" className="rounded-md px-2.5 py-1.5 font-semibold text-white">
           Sign in
         </Link>
       )}

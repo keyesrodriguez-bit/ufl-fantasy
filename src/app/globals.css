@@ -1,37 +1,39 @@
 @import "tailwindcss";
 
 /*
- * "Scoreboard" design tokens. Light theme only for v1; every color lives here so a
- * dark theme later is a second set of values, not a rewrite of every page.
- * Text/background pairs are checked at WCAG AA (4.5:1) or better.
+ * "Premium Broadcast" design tokens: navy + broadcast red, condensed caps, square tiles.
+ * Light pages with navy chrome. Every color lives here so a dark theme later is a second
+ * set of values, not a rewrite. Text/background pairs are checked at WCAG AA (4.5:1)+.
  */
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-display: "Barlow Condensed", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --color-ground: #f5f4ef; /* page background (warm chalk) */
+  --color-ground: #f2f4f7; /* page background */
   --color-surface: #ffffff; /* cards and rows */
-  --color-ink: #15171a; /* primary text; the score bug */
-  --color-muted: #5e6470; /* secondary text, labels */
-  --color-line: #e7e5de; /* borders, dividers */
-  --color-line-soft: #f0eee8; /* row dividers */
-  --color-brand: #0a7a45; /* actions, links, "you", active tab */
-  --color-brand-strong: #075c34; /* hover / pressed */
-  --color-brand-soft: #e6f2ec; /* your row, selected chips */
-  --color-live: #f26b1d; /* live dot only, never text */
-  --color-live-ink: #c2410c; /* "Live" text on light backgrounds */
-  --color-win: #2bd982; /* lead accent on the dark score bug only */
-  --color-ink-muted: #a9aeb8; /* labels on the dark score bug */
-  --color-ink-line: #2c3036; /* dividers on the dark score bug */
+  --color-ink: #0b1b33; /* navy: primary text, header, tab bar, score bug, primary buttons */
+  --color-ink-2: #13284a; /* score tiles / hover on navy */
+  --color-muted: #56657e; /* secondary text, labels */
+  --color-line: #dce1e8; /* borders, dividers */
+  --color-line-soft: #eef1f5; /* row dividers */
+  --color-brand: #c8162b; /* broadcast red: links, active states, winning points */
+  --color-brand-strong: #a0111f; /* hover / pressed */
+  --color-brand-soft: #fdecee; /* your row, selected chips */
+  --color-live: #d41f2c; /* LIVE tag background (white text 5.2:1) */
+  --color-live-ink: #c8162b; /* "Live" text on light backgrounds */
+  --color-win: #ff5a63; /* lead accent / your bar on navy */
+  --color-ink-muted: #b8c3d6; /* labels on navy */
+  --color-ink-dim: #9aaacb; /* inactive tabs on navy */
+  --color-ink-line: #1e3357; /* dividers on navy */
   --color-danger: #b42318;
   --color-danger-soft: #fdecea;
   --color-warn: #8a6100;
   --color-warn-soft: #fdf3dc;
 
-  /* Position chips: text on tint, 5.7:1 or better. None reuse the brand green. */
-  --color-pos-qb: #9e1f35;
-  --color-pos-qb-bg: #fbe9ec;
+  /* Position chips: text on tint, 5.7:1 or better. None reuse broadcast red. */
+  --color-pos-qb: #0e6b3a;
+  --color-pos-qb-bg: #e5f4ec;
   --color-pos-rb: #1a55bd;
   --color-pos-rb-bg: #e8f0fd;
   --color-pos-wr: #5e33ab;
@@ -43,8 +45,8 @@
   --color-pos-dst: #3f4652;
   --color-pos-dst-bg: #eceef1;
 
-  --radius-card: 16px;
-  --shadow-card: 0 1px 2px rgb(21 23 26 / 6%);
+  --radius-card: 6px;
+  --shadow-card: 0 1px 2px rgb(11 27 51 / 6%);
 }
 
 :root {

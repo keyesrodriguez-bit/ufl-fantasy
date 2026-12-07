@@ -193,7 +193,7 @@ export function LineupEditor({
                             <button
                               type="button"
                               onClick={() => choose(slot, p.id)}
-                              className="flex min-h-12 w-full items-center gap-3 rounded-lg border border-line bg-surface px-3 py-1.5 text-left hover:border-brand/50"
+                              className="flex min-h-12 w-full items-center gap-3 rounded-md border border-line bg-surface px-3 py-1.5 text-left hover:border-brand/50"
                             >
                               <PosBadge pos={p.position} />
                               <span className="min-w-0 flex-1">
@@ -211,7 +211,7 @@ export function LineupEditor({
                       {options.length === 0 && <li className="py-1 text-sm text-muted">Nobody else on your roster fits this slot right now.</li>}
                       {current && (
                         <li>
-                          <button type="button" onClick={() => choose(slot, null)} className="min-h-10 w-full rounded-lg px-3 text-left text-sm font-medium text-muted hover:bg-surface">
+                          <button type="button" onClick={() => choose(slot, null)} className="min-h-10 w-full rounded-md px-3 text-left text-sm font-medium text-muted hover:bg-surface">
                             Leave {SLOT_LABEL[slot]} empty (scores 0)
                           </button>
                         </li>
@@ -276,7 +276,7 @@ export function LineupEditor({
                 </span>
                 <span className="numeral w-12 text-right text-lg text-muted">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
                 {canEdit && !locked.has(p.id) && (
-                  <button onClick={() => drop(p)} disabled={pending} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-danger hover:bg-danger-soft disabled:opacity-40">
+                  <button onClick={() => drop(p)} disabled={pending} className="min-h-9 rounded-md px-2 text-xs font-semibold text-danger hover:bg-danger-soft disabled:opacity-40">
                     Drop
                   </button>
                 )}

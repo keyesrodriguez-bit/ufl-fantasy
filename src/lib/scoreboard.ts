@@ -30,7 +30,27 @@ export async function getWeekBoard(league: League, week: number) {
         .order("id"),
       supabase.rpc("league_week_scores", { p_league: league.id, p_week: week }),
       supabase.from("stat_weeks").select("is_final").eq("season", league.season).eq("week", week).maybeSingle(),
-      supabase.from("ufl_games").select("home_team_id, away_team_id, kickoff_at").eq("season", league.season).eq("week", week),
+      supabase
+        .from("ufl_games")
+        .select(
+          "id, home_team_id, away_team_id, kickoff_at, is_final, home_score, away_score, home:ufl_teams!ufl_games_home_team_id_fkey(abbrev), away:ufl_teams!ufl_games_away_team_id_fkey(abbrev)",
+        )
+        .eq("season", league.season)
+        .eq("week", week)
+        .order("kickoff_at")
+        .returns<
+          {
+            id: number;
+            home_team_id: number;
+            away_team_id: number;
+            kickoff_at: string;
+            is_final: boolean;
+            home_score: number | null;
+            away_score: number | null;
+            home: { abbrev: string } | null;
+            away: { abbrev: string } | null;
+          }[]
+        >(),
     ]);
   const err = e1 ?? e2 ?? e3 ?? e4;
   if (err) throw new Error(`Couldn't load week ${week}: ${err.message}`);
@@ -93,7 +113,20 @@ export async function getWeekBoard(league: League, week: number) {
   };
   const anyStarted = (games ?? []).some((g) => new Date(g.kickoff_at).getTime() <= now) || rows.some((r) => Number(r.points) !== 0);
 
-  return { week, isFinal, anyStarted, matchups: board, lineup, leftToPlay, nextKickoff };
+  // Real UFL games this week, for the broadcast ticker.
+  const ticker = (games ?? []).map((g) => {
+    const a = g.away?.abbrev ?? "?";
+    const h = g.home?.abbrev ?? "?";
+    const final = g.is_final && g.home_score !== null && g.away_score !== null;
+    return {
+      id: g.id,
+      final,
+      tag: final ? "Final" : new Date(g.kickoff_at).getTime() <= now ? "In play" : shortKickoff(g.kickoff_at),
+      text: final ? `${a} ${g.away_score} · ${h} ${g.home_score}` : `${a} @ ${h}`,
+    };
+  });
+
+  return { week, isFinal, anyStarted, matchups: board, lineup, leftToPlay, nextKickoff, ticker };
 }
 
 export async function getCurrentWeek(leagueId: string): Promise<number> {

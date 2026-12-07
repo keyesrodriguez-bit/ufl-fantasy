@@ -22,9 +22,9 @@ async function HomeContent() {
   if (!profile) {
     return (
       <div className="py-12 text-center">
-        <p className="font-display text-sm font-bold uppercase tracking-[0.16em] text-brand">Spring 2027</p>
-        <h1 className="mt-2 font-display text-5xl font-extrabold tracking-[0.01em] sm:text-6xl">
-          <span className="text-brand">UFL</span> FANTASY
+        <p className="inline-block rounded-sm bg-live px-2 py-0.5 font-display text-sm font-bold uppercase tracking-[0.12em] text-white">Spring 2027</p>
+        <h1 className="mt-3 font-display text-5xl font-extrabold tracking-[0.02em] sm:text-6xl">
+          UFL <span className="text-brand">FANTASY</span>
         </h1>
         <p className="mx-auto mt-3 max-w-md text-muted">
           Redraft, head-to-head fantasy football for the United Football League. Draft week: March 22–25, 2027.
@@ -105,17 +105,17 @@ async function HomeContent() {
                   </div>
 
                   {snap && !snap.bye && (
-                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-xl bg-ink px-4 py-3 text-white">
+                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-card bg-ink px-4 py-3 text-white">
                       <div className="min-w-0">
                         <div className="truncate text-xs text-ink-muted">You · {snap.me}</div>
-                        <div className={`numeral text-3xl font-extrabold leading-none ${snap.mePts < snap.themPts ? "text-[#c8ccd3]" : ""}`}>{fmt(snap.mePts)}</div>
+                        <div className={`numeral text-3xl font-extrabold leading-none ${snap.mePts < snap.themPts ? "text-[#c9d3e3]" : ""}`}>{fmt(snap.mePts)}</div>
                       </div>
                       <div className="text-center text-[11px] text-ink-muted">
                         {snap.status === "upcoming" ? "vs" : snap.left > 0 ? `${snap.left} left` : "vs"}
                       </div>
                       <div className="min-w-0 text-right">
                         <div className="truncate text-xs text-ink-muted">{snap.them}</div>
-                        <div className={`numeral text-3xl font-extrabold leading-none ${snap.themPts < snap.mePts ? "text-[#c8ccd3]" : ""}`}>{fmt(snap.themPts)}</div>
+                        <div className={`numeral text-3xl font-extrabold leading-none ${snap.themPts < snap.mePts ? "text-[#c9d3e3]" : ""}`}>{fmt(snap.themPts)}</div>
                       </div>
                     </div>
                   )}

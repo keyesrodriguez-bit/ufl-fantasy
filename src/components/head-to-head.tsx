@@ -37,7 +37,7 @@ export function HeadToHead({ left, right, leftLabel = "Lineup", rightLabel = "Li
             <li
               key={l.slot}
               className={`grid grid-cols-[minmax(0,1fr)_44px_minmax(0,1fr)] items-center gap-2 border-t border-line-soft px-3.5 py-2 sm:px-4 ${
-                l.status === "upcoming" || r.status === "upcoming" ? "bg-[#fbfaf7]" : ""
+                l.status === "upcoming" || r.status === "upcoming" ? "bg-ground" : ""
               }`}
             >
               <div className="flex min-w-0 items-center justify-between gap-2">

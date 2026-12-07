@@ -197,7 +197,7 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
           <H2>Playoffs</H2>
           <div className="space-y-2">
             {playoffs.map((m, i) => (
-              <div key={i} className="rounded-xl border border-line-soft p-3 text-sm">
+              <div key={i} className="rounded-card border border-line-soft p-3 text-sm">
                 <div className="mb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-muted">
                   Week {m.week} · {teams.length >= 6 ? (m.week === 9 ? "Semifinal" : "Championship") : "Championship (weeks 9 + 10 combined)"}
                 </div>
@@ -312,7 +312,7 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
           </summary>
           <div className="grid gap-3 px-4 pb-4 sm:grid-cols-2 sm:px-5 sm:pb-5">
             {weeks.map((w) => (
-              <div key={w} className="rounded-xl border border-line-soft p-3">
+              <div key={w} className="rounded-card border border-line-soft p-3">
                 <div className="mb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-muted">Week {w}</div>
                 {matchups
                   .filter((m) => m.week === w)

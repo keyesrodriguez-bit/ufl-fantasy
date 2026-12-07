@@ -44,7 +44,7 @@ export function FreeAgents({
       <H2>Free agents</H2>
 
       {picked && (
-        <form action={action} className="mb-4 space-y-3 rounded-lg border border-brand/50 bg-brand-soft p-3">
+        <form action={action} className="mb-4 space-y-3 rounded-md border border-brand/50 bg-brand-soft p-3">
           <input type="hidden" name="league_id" value={leagueId} />
           <input type="hidden" name="team_id" value={teamId} />
           <input type="hidden" name="add_player_id" value={picked.id} />
@@ -154,7 +154,7 @@ export function MyClaims({
       {pending.length > 0 && (
         <ol className="mb-3 space-y-2">
           {pending.map((c, i) => (
-            <li key={c.id} className="flex items-center gap-2 rounded-lg border border-line p-2 text-sm">
+            <li key={c.id} className="flex items-center gap-2 rounded-md border border-line p-2 text-sm">
               <span className="w-5 text-center font-bold text-muted">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate">

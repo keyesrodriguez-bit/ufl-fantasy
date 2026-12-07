@@ -115,7 +115,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
                 return (
                   <li
                     key={w.fantasy_team_id}
-                    className={`flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${me ? "border-brand/50 bg-brand-soft font-semibold" : "border-line bg-surface"}`}
+                    className={`flex shrink-0 items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm ${me ? "border-brand/50 bg-brand-soft font-semibold" : "border-line bg-surface"}`}
                   >
                     <span className="numeral text-base text-muted">{w.priority}</span>
                     {teamName(w.fantasy_team_id)}

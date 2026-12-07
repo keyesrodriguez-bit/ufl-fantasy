@@ -8,7 +8,7 @@ const TABS = [
 
 export function AdminNav({ active }: { active: string }) {
   return (
-    <div className="mb-5 flex gap-1 rounded-lg bg-ground p-1 text-sm font-medium">
+    <div className="mb-5 flex gap-1 rounded-md bg-ground p-1 text-sm font-medium">
       {TABS.map((t) => (
         <Link
           key={t.href}

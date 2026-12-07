@@ -6,7 +6,7 @@ import { getLeague } from "@/lib/league";
 import { getCurrentWeek, getWeekBoard, orient, shortKickoff } from "@/lib/scoreboard";
 import { LeagueTabs } from "@/components/league-tabs";
 import { HeadToHead } from "@/components/head-to-head";
-import { Card, H2, Loading, Page, ScoreBug, StatusPill, WeekStepper, fmt } from "@/components/ui";
+import { Card, H2, Loading, Page, ScoreBug, StatusPill, UflTicker, WeekStepper, fmt } from "@/components/ui";
 
 type Props = PageProps<"/leagues/[id]/matchups">;
 
@@ -62,6 +62,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
     <>
       <LeagueTabs leagueId={id} active="matchups" myTeamId={myTeam?.id} drafted={league.draft_status === "done"} />
       <WeekStepper week={week} weeks={weeks} current={cur} hrefFor={(w) => `/leagues/${id}/matchups?week=${w}`} />
+      <UflTicker games={board.ticker} />
 
       {sorted.length === 0 && (
         <Card>
@@ -84,7 +85,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
           const bug = (
             <ScoreBug
               status={status}
-              label={stageLabel(m.is_playoff)}
+              label={`Week ${week} · ${stageLabel(m.is_playoff)}`}
               compact={!mine}
               left={{ name: teamName(o.leftId), sub: `${mine ? "You · " : ""}${record.get(o.leftId) ?? ""}`, points: o.leftPts, highlight: mine && lead > 0 }}
               right={{ name: teamName(o.rightId), sub: record.get(o.rightId) ?? "", points: o.rightPts }}
