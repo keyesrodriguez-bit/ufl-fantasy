@@ -4,7 +4,6 @@ import { requireProfile } from "@/lib/auth";
 import { ActionForm } from "@/components/action-form";
 import { BackLink, Card, H1, H2, Loading, Page, btn, btnGhost, input, label } from "@/components/ui";
 import { addTeam, importPlayers, removeTestPlayers } from "./actions";
-import { AdminNav } from "./admin-nav";
 
 export default function AdminPage() {
   return (
@@ -48,7 +47,6 @@ async function AdminContent() {
   return (
     <>
       <H1 sub="Real-world UFL data shared by every league.">Admin</H1>
-      <AdminNav active="/admin" />
 
       <Card className="mb-5">
         <H2>Player pool</H2>

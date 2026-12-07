@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Player, Position } from "@/lib/league";
 import { Card, H2, PosBadge, btn, input } from "@/components/ui";
-import { dropPlayer, saveLineup } from "../../../actions";
+import { saveLineup } from "../../../actions";
 
 const SLOTS = ["QB", "RB", "WR1", "WR2", "TE", "FLEX", "K", "DST"] as const;
 type Slot = (typeof SLOTS)[number];
@@ -24,8 +24,6 @@ export function LineupEditor({
   initialSlots,
   lockedIds,
   canEdit,
-  points,
-  weekFinal,
 }: {
   leagueId: string;
   teamId: string;
@@ -34,8 +32,6 @@ export function LineupEditor({
   initialSlots: Record<string, number>;
   lockedIds: number[];
   canEdit: boolean;
-  points: Record<number, number | null>;
-  weekFinal: boolean;
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
@@ -77,35 +73,11 @@ export function LineupEditor({
   }
 
   const empty = SLOTS.filter((s) => slots[s] === null);
-  const pts = (id: number | null) => (id !== null && points[id] !== undefined && points[id] !== null ? points[id]! : null);
-  const savedStarters = SLOTS.map((s) => initialSlots[s]).filter((v): v is number => v !== undefined && v !== null);
-  const total = savedStarters.reduce((sum, id) => sum + (pts(id) ?? 0), 0);
-  const anyStats = players.some((p) => pts(p.id) !== null);
-
-  function drop(p: Player) {
-    if (!window.confirm(`Drop ${p.full_name}? He goes straight to waivers.`)) return;
-    setMsg(null);
-    startTransition(async () => {
-      const res = await dropPlayer(leagueId, teamId, p.id);
-      setMsg(res ?? null);
-      router.refresh();
-    });
-  }
 
   return (
     <div className="space-y-4">
       <Card>
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="text-lg font-semibold text-zinc-900">Starters</h2>
-          {anyStats && (
-            <div className="text-right">
-              <div className="text-2xl font-bold tabular-nums">{total.toFixed(2)}</div>
-              <div className={`text-[11px] font-semibold uppercase ${weekFinal ? "text-emerald-700" : "text-amber-700"}`}>
-                {weekFinal ? "Final" : "Live"}
-              </div>
-            </div>
-          )}
-        </div>
+        <H2>Starters</H2>
         <ul className="space-y-2">
           {SLOTS.map((slot) => {
             const current = slots[slot] !== null ? byId.get(slots[slot]!) : null;
@@ -142,9 +114,6 @@ export function LineupEditor({
                     {slotLocked && <span className="ml-auto text-xs font-semibold text-zinc-500">🔒 Locked</span>}
                   </div>
                 )}
-                <span className="w-12 shrink-0 text-right text-sm font-semibold tabular-nums">
-                  {pts(slots[slot]) !== null ? pts(slots[slot])!.toFixed(1) : "–"}
-                </span>
               </li>
             );
           })}
@@ -177,26 +146,11 @@ export function LineupEditor({
               <PosBadge pos={p.position} />
               <span className="truncate">{p.full_name}</span>
               <span className="text-xs text-zinc-500">{p.ufl_team?.abbrev}</span>
-              <span className="ml-auto flex items-center gap-3">
-                {locked.has(p.id) && <span className="text-xs text-zinc-500">🔒</span>}
-                <span className="w-10 text-right text-sm tabular-nums text-zinc-600">
-                  {pts(p.id) !== null ? pts(p.id)!.toFixed(1) : "–"}
-                </span>
-                {canEdit && !locked.has(p.id) && (
-                  <button onClick={() => drop(p)} disabled={pending} className="text-xs font-semibold text-red-700 disabled:opacity-40">
-                    Drop
-                  </button>
-                )}
-              </span>
+              {locked.has(p.id) && <span className="ml-auto text-xs text-zinc-500">🔒</span>}
             </li>
           ))}
           {bench.length === 0 && <li className="text-sm text-zinc-400">Nobody on the bench.</li>}
         </ul>
-        {canEdit && (
-          <p className="mt-3 text-xs text-zinc-500">
-            To drop a starter, move him to the bench first. Add players with a waiver claim on the Players tab.
-          </p>
-        )}
       </Card>
     </div>
   );
