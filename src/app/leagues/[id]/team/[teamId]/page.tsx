@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, PLAYER_SELECT, teamOwnerLabel, type Player } from "@/lib/league";
 import { BackLink, Card, H1, Loading, Page } from "@/components/ui";
+import { LeagueTabs } from "@/components/league-tabs";
 import { weekContext } from "@/lib/week";
 import { LineupEditor } from "./lineup-editor";
 
@@ -41,7 +42,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   if (gamesError) throw new Error(`Couldn't load the UFL schedule: ${gamesError.message}`);
   const { currentWeek, week, lockedUflTeams } = weekContext(games ?? [], weeks, sp.week);
 
-  const [{ data: roster, error: e1 }, { data: lineup, error: e2 }, { data: matchup, error: e3 }] = await Promise.all([
+  const [{ data: roster, error: e1 }, { data: lineup, error: e2 }, { data: matchup, error: e3 }, { data: pts, error: e4 }, { data: sw, error: e5 }] = await Promise.all([
     supabase
       .from("roster_spots")
       .select(`player:players!roster_spots_player_id_fkey(${PLAYER_SELECT}, ufl_team_id)`)
@@ -55,9 +56,11 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
       .eq("week", week)
       .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`)
       .maybeSingle(),
+    supabase.rpc("team_week_points", { p_team: teamId, p_week: week }),
+    supabase.from("stat_weeks").select("is_final").eq("season", league.season).eq("week", week).maybeSingle(),
   ]);
 
-  const loadError = e1 ?? e2 ?? e3;
+  const loadError = e1 ?? e2 ?? e3 ?? e4 ?? e5;
   if (loadError) throw new Error(`Couldn't load this team: ${loadError.message}`);
   const players = (roster ?? []).map((r) => r.player);
   const order: Record<string, number> = { QB: 0, RB: 1, WR: 2, TE: 3, K: 4, DST: 5 };
@@ -65,6 +68,13 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   const lockedIds = players.filter((p) => p.ufl_team_id && lockedUflTeams.has(p.ufl_team_id)).map((p) => p.id);
   const slots = Object.fromEntries((lineup ?? []).map((l) => [l.slot, l.player_id as number]));
 
+  const points: Record<number, number | null> = Object.fromEntries(
+    ((pts ?? []) as { player_id: number; points: number; has_stats: boolean }[]).map((p) => [
+      p.player_id,
+      p.has_stats ? Number(p.points) : null,
+    ]),
+  );
+  const myTeam = teams.find((t) => t.owner_id === profile.id);
   const canEdit = manageableTeamIds(league, teams, profile.id).includes(teamId) && league.draft_status === "done";
   const opponentId = matchup ? (matchup.home_team_id === teamId ? matchup.away_team_id : matchup.home_team_id) : null;
   const opponent = teams.find((t) => t.id === opponentId);
@@ -73,6 +83,12 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
     <>
       <BackLink href={`/leagues/${id}`}>{league.name}</BackLink>
       <H1 sub={teamOwnerLabel(team)}>{team.name}</H1>
+      <LeagueTabs
+        leagueId={id}
+        active={teamId === myTeam?.id ? "team" : "overview"}
+        myTeamId={myTeam?.id}
+        drafted={league.draft_status === "done"}
+      />
 
       {/* Week picker */}
       <div className="mb-4 flex gap-1 overflow-x-auto pb-1">
@@ -121,6 +137,8 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           initialSlots={slots}
           lockedIds={lockedIds}
           canEdit={canEdit}
+          points={points}
+          weekFinal={!!sw?.is_final}
         />
       )}
     </>
