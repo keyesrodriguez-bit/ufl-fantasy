@@ -44,7 +44,7 @@ export default function NewLeaguePage() {
               </select>
             </div>
           </div>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-muted">
             2026 leagues use the test player pool so you can try a full draft now. 2027 leagues will use real rosters
             once the UFL sets them in late March.
           </p>

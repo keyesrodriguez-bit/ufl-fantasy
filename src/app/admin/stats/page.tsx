@@ -85,9 +85,9 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
           <div>
             <div className="font-semibold">
               {season} Week {week}:{" "}
-              <span className={isFinal ? "text-emerald-700" : "text-amber-700"}>{isFinal ? "Final" : "Provisional"}</span>
+              <span className={isFinal ? "text-brand" : "text-warn"}>{isFinal ? "Final" : "Provisional"}</span>
             </div>
-            <div className="text-sm text-zinc-600">
+            <div className="text-sm text-muted">
               {isFinal
                 ? "Scores are locked into matchups and standings. Fixed a stat? Save it, then finalize again."
                 : "Finalize after every game's stats are in. That locks matchup scores, updates standings and the waiver order, and sets playoffs after week 8."}
@@ -121,7 +121,7 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
             key={t.id}
             href={`/admin/stats?season=${season}&week=${week}&team=${t.id}`}
             className={`rounded-md px-3 py-1.5 text-sm font-semibold ${
-              t.id === teamId ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 ring-1 ring-zinc-200"
+              t.id === teamId ? "bg-ink text-white" : "bg-surface text-ink ring-1 ring-line"
             }`}
           >
             {t.abbrev}
@@ -135,15 +135,15 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
             {team.name} · Week {week}
           </H2>
           {sorted.length === 0 ? (
-            <p className="text-sm text-zinc-600">No players for this team yet. Import them on the Players &amp; teams tab.</p>
+            <p className="text-sm text-muted">No players for this team yet. Import them on the Players &amp; teams tab.</p>
           ) : (
             <ActionForm action={saveTeamStats} submitLabel="Save stats" buttonClassName={btn}>
               <input type="hidden" name="season" value={season} />
               <input type="hidden" name="week" value={week} />
               <input type="hidden" name="player_ids" value={sorted.map((p) => p.id).join(",")} />
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-muted">
                 Blank = 0. Count overtime-shootout conversions as 2-pt conversions. Players marked{" "}
-                <span className="font-semibold text-emerald-700">●</span> already have stats saved this week.
+                <span className="font-semibold text-brand">●</span> already have stats saved this week.
               </p>
               {POS_ORDER.map((pos) => {
                 const group = sorted.filter((p) => p.position === pos);
@@ -153,7 +153,7 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
                   <div key={pos} className="overflow-x-auto">
                     <table className="w-full min-w-[640px] text-xs">
                       <thead>
-                        <tr className="text-left text-zinc-500">
+                        <tr className="text-left text-muted">
                           <th className="w-48 py-1 pr-2">
                             <PosBadge pos={pos} />
                           </th>
@@ -168,9 +168,9 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
                         {group.map((p) => {
                           const s = stats.get(p.id);
                           return (
-                            <tr key={p.id} className="border-t border-zinc-100">
+                            <tr key={p.id} className="border-t border-line-soft">
                               <td className="py-1 pr-2 text-sm">
-                                {entered.has(p.id) && <span className="mr-1 text-emerald-600">●</span>}
+                                {entered.has(p.id) && <span className="mr-1 text-brand">●</span>}
                                 {p.full_name}
                               </td>
                               {fields.map((f) => {
@@ -184,7 +184,7 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
                                       inputMode="numeric"
                                       defaultValue={val === null || val === undefined || (val === 0 && f !== "points_allowed") ? "" : val}
                                       placeholder="0"
-                                      className="w-16 rounded border border-zinc-300 px-1.5 py-1 text-sm"
+                                      className="w-16 rounded border border-line px-1.5 py-1 text-sm"
                                     />
                                   </td>
                                 );

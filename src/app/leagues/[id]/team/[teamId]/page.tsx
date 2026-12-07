@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, PLAYER_SELECT, teamOwnerLabel, type Player } from "@/lib/league";
-import { BackLink, Card, H1, Loading, Page } from "@/components/ui";
+import { BackLink, Card, H1, Loading, Page, WeekStepper } from "@/components/ui";
 import { LeagueTabs } from "@/components/league-tabs";
 import { weekContext } from "@/lib/week";
 import { LineupEditor } from "./lineup-editor";
@@ -67,6 +67,16 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   players.sort((a, b) => order[a.position] - order[b.position] || a.full_name.localeCompare(b.full_name));
   const lockedIds = players.filter((p) => p.ufl_team_id && lockedUflTeams.has(p.ufl_team_id)).map((p) => p.id);
   const slots = Object.fromEntries((lineup ?? []).map((l) => [l.slot, l.player_id as number]));
+  // Kickoff time for each rostered player's real game this week (none = no game).
+  const kickoffByUfl = new Map<number, string>();
+  for (const g of games ?? []) {
+    if (g.week !== week) continue;
+    kickoffByUfl.set(g.home_team_id, g.kickoff_at);
+    kickoffByUfl.set(g.away_team_id, g.kickoff_at);
+  }
+  const kickoffs: Record<number, string> = Object.fromEntries(
+    players.filter((p) => p.ufl_team_id && kickoffByUfl.has(p.ufl_team_id)).map((p) => [p.id, kickoffByUfl.get(p.ufl_team_id!)!]),
+  );
 
   const points: Record<number, number | null> = Object.fromEntries(
     ((pts ?? []) as { player_id: number; points: number; has_stats: boolean }[]).map((p) => [
@@ -79,39 +89,30 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   const opponentId = matchup ? (matchup.home_team_id === teamId ? matchup.away_team_id : matchup.home_team_id) : null;
   const opponent = teams.find((t) => t.id === opponentId);
 
+  const isMine = teamId === myTeam?.id;
   return (
     <>
-      <BackLink href={`/leagues/${id}`}>{league.name}</BackLink>
+      {!isMine && <BackLink href={`/leagues/${id}`}>{league.name}</BackLink>}
       <H1 sub={teamOwnerLabel(team)}>{team.name}</H1>
       <LeagueTabs
         leagueId={id}
-        active={teamId === myTeam?.id ? "team" : "overview"}
+        active={isMine ? "team" : "overview"}
         myTeamId={myTeam?.id}
         drafted={league.draft_status === "done"}
       />
 
-      {/* Week picker */}
-      <div className="mb-4 flex gap-1 overflow-x-auto pb-1">
-        {Array.from({ length: weeks }, (_, i) => i + 1).map((w) => (
-          <Link
-            key={w}
-            href={`/leagues/${id}/team/${teamId}?week=${w}`}
-            className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-semibold ${
-              w === week ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 ring-1 ring-zinc-200"
-            }`}
-          >
-            Wk {w}
-          </Link>
-        ))}
-      </div>
+      <WeekStepper
+        week={week}
+        weeks={weeks}
+        current={currentWeek}
+        hrefFor={(w) => `/leagues/${id}/team/${teamId}?week=${w}`}
+      />
 
-      <Card className="mb-4">
-        <div className="text-sm text-zinc-600">
-          Week {week}
-          {week === currentWeek && " (current)"} ·{" "}
+      <div className="mb-4 flex min-h-12 items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-2.5 text-sm">
+        <span className="text-muted">
           {opponent ? (
             <>
-              vs <span className="font-semibold text-zinc-900">{opponent.name}</span>
+              {matchup?.is_playoff ? "Playoffs · " : ""}vs <span className="font-semibold text-ink">{opponent.name}</span>
             </>
           ) : week > (league.settings.regular_season_weeks ?? 8) ? (
             "Playoffs (matchups set after week 8)"
@@ -120,12 +121,17 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           ) : (
             "Schedule is made when the draft finishes"
           )}
-        </div>
-      </Card>
+        </span>
+        {opponent && (
+          <Link href={`/leagues/${id}/matchups?week=${week}`} className="shrink-0 font-semibold text-brand hover:underline">
+            Head to head
+          </Link>
+        )}
+      </div>
 
       {league.draft_status !== "done" ? (
         <Card>
-          <p className="text-sm text-zinc-600">Lineups open once the draft is complete.</p>
+          <p className="text-sm text-muted">Lineups open once the draft is complete.</p>
         </Card>
       ) : (
         <LineupEditor
@@ -138,6 +144,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           lockedIds={lockedIds}
           canEdit={canEdit}
           points={points}
+          kickoffs={kickoffs}
           weekFinal={!!sw?.is_final}
         />
       )}

@@ -22,21 +22,21 @@ async function LoginForms({ searchParams }: { searchParams: PageProps<"/login">[
 
   return (
     <>
-      <h1 className="mb-1 text-2xl font-bold text-zinc-900">
+      <h1 className="mb-1 text-2xl font-bold text-ink">
         {mode === "signup" ? "Create your account" : "Sign in"}
       </h1>
-      <p className="mb-6 text-sm text-zinc-600">
+      <p className="mb-6 text-sm text-muted">
         {mode === "signup" ? (
           <>
             Already have one?{" "}
-            <Link className="font-semibold text-emerald-700" href={`/login?mode=signin${nextQs}`}>
+            <Link className="font-semibold text-brand" href={`/login?mode=signin${nextQs}`}>
               Sign in
             </Link>
           </>
         ) : (
           <>
             New here?{" "}
-            <Link className="font-semibold text-emerald-700" href={`/login?mode=signup${nextQs}`}>
+            <Link className="font-semibold text-brand" href={`/login?mode=signup${nextQs}`}>
               Create an account
             </Link>
           </>
@@ -76,12 +76,12 @@ async function LoginForms({ searchParams }: { searchParams: PageProps<"/login">[
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
               className={input}
             />
-            {mode === "signup" && <p className="mt-1 text-xs text-zinc-500">At least 8 characters.</p>}
+            {mode === "signup" && <p className="mt-1 text-xs text-muted">At least 8 characters.</p>}
           </div>
         </ActionForm>
       </Card>
       {mode === "signin" && (
-        <p className="mt-4 text-center text-xs text-zinc-500">Forgot your password? Ask the commissioner to reset it.</p>
+        <p className="mt-4 text-center text-xs text-muted">Forgot your password? Ask the commissioner to reset it.</p>
       )}
     </>
   );

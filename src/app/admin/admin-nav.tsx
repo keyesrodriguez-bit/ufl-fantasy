@@ -8,12 +8,12 @@ const TABS = [
 
 export function AdminNav({ active }: { active: string }) {
   return (
-    <div className="mb-5 flex gap-1 rounded-lg bg-zinc-100 p-1 text-sm font-medium">
+    <div className="mb-5 flex gap-1 rounded-lg bg-ground p-1 text-sm font-medium">
       {TABS.map((t) => (
         <Link
           key={t.href}
           href={t.href}
-          className={`flex-1 rounded-md px-3 py-1.5 text-center ${active === t.href ? "bg-white shadow-sm" : "text-zinc-600"}`}
+          className={`flex-1 rounded-md px-3 py-1.5 text-center ${active === t.href ? "bg-surface shadow-sm" : "text-muted"}`}
         >
           {t.label}
         </Link>
@@ -43,7 +43,7 @@ export function SeasonWeekPicker({
           <Link
             key={s}
             href={`${base}?season=${s}&week=${week}${extra}`}
-            className={`rounded-md px-3 py-1.5 text-sm font-semibold ${s === season ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 ring-1 ring-zinc-200"}`}
+            className={`rounded-md px-3 py-1.5 text-sm font-semibold ${s === season ? "bg-ink text-white" : "bg-surface text-ink ring-1 ring-line"}`}
           >
             {s}
           </Link>
@@ -54,7 +54,7 @@ export function SeasonWeekPicker({
           <Link
             key={w}
             href={`${base}?season=${season}&week=${w}${extra}`}
-            className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-semibold ${w === week ? "bg-emerald-600 text-white" : "bg-white text-zinc-700 ring-1 ring-zinc-200"}`}
+            className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-semibold ${w === week ? "bg-brand text-white" : "bg-surface text-ink ring-1 ring-line"}`}
           >
             Wk {w}
           </Link>

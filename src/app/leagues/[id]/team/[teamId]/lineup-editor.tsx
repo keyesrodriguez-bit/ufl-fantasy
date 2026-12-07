@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Player, Position } from "@/lib/league";
-import { Card, H2, PosBadge, btn, input } from "@/components/ui";
+import { H2, LockIcon, PosBadge, StatusPill, btn, btnGhost, fmt } from "@/components/ui";
 import { dropPlayer, saveLineup } from "../../../actions";
 
 const SLOTS = ["QB", "RB", "WR1", "WR2", "TE", "FLEX", "K", "DST"] as const;
@@ -16,6 +16,14 @@ function accepts(slot: Slot, pos: Position) {
   return slot === pos;
 }
 
+const kickoffLabel = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
+
+/**
+ * Lineup editor: one row per slot. Tap a starter to see who can go there (bench players
+ * and other starters who fit), pick one to swap. Same saveLineup / dropPlayer actions
+ * and the same swap rules as before.
+ */
 export function LineupEditor({
   leagueId,
   teamId,
@@ -25,6 +33,7 @@ export function LineupEditor({
   lockedIds,
   canEdit,
   points,
+  kickoffs,
   weekFinal,
 }: {
   leagueId: string;
@@ -35,12 +44,14 @@ export function LineupEditor({
   lockedIds: number[];
   canEdit: boolean;
   points: Record<number, number | null>;
+  kickoffs: Record<number, string>;
   weekFinal: boolean;
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
     () => Object.fromEntries(SLOTS.map((s) => [s, initialSlots[s] ?? null])) as Record<Slot, number | null>,
   );
+  const [open, setOpen] = useState<Slot | null>(null);
   const [msg, setMsg] = useState<{ error?: string; ok?: string } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -50,8 +61,7 @@ export function LineupEditor({
   const bench = players.filter((p) => !starters.has(p.id));
   const dirty = SLOTS.some((s) => (initialSlots[s] ?? null) !== slots[s]);
 
-  function choose(slot: Slot, value: string) {
-    const newId = value === "" ? null : Number(value);
+  function choose(slot: Slot, newId: number | null) {
     setMsg(null);
     setSlots((prev) => {
       const next = { ...prev };
@@ -65,15 +75,22 @@ export function LineupEditor({
       next[slot] = newId;
       return next;
     });
+    setOpen(null);
   }
 
   function save() {
     setMsg(null);
     startTransition(async () => {
       const res = await saveLineup(leagueId, teamId, week, slots);
-      setMsg(res ?? { ok: "Saved." });
+      setMsg(res ?? { ok: "Lineup saved." });
       router.refresh();
     });
+  }
+
+  function reset() {
+    setSlots(Object.fromEntries(SLOTS.map((s) => [s, initialSlots[s] ?? null])) as Record<Slot, number | null>);
+    setOpen(null);
+    setMsg(null);
   }
 
   const empty = SLOTS.filter((s) => slots[s] === null);
@@ -81,6 +98,13 @@ export function LineupEditor({
   const savedStarters = SLOTS.map((s) => initialSlots[s]).filter((v): v is number => v !== undefined && v !== null);
   const total = savedStarters.reduce((sum, id) => sum + (pts(id) ?? 0), 0);
   const anyStats = players.some((p) => pts(p.id) !== null);
+
+  const meta = (p: Player) => {
+    const team = p.ufl_team?.abbrev ?? "FA";
+    if (locked.has(p.id)) return { text: `${team} · Locked`, locked: true };
+    if (kickoffs[p.id]) return { text: `${team} · ${kickoffLabel(kickoffs[p.id])}`, locked: false };
+    return { text: `${team} · No game`, locked: false };
+  };
 
   function drop(p: Player) {
     if (!window.confirm(`Drop ${p.full_name}? He goes straight to waivers.`)) return;
@@ -94,110 +118,179 @@ export function LineupEditor({
 
   return (
     <div className="space-y-4">
-      <Card>
-        <div className="mb-3 flex items-baseline justify-between">
-          <h2 className="text-lg font-semibold text-zinc-900">Starters</h2>
+      <section className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+        <div className="flex items-end justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
+          <H2>Starters</H2>
           {anyStats && (
-            <div className="text-right">
-              <div className="text-2xl font-bold tabular-nums">{total.toFixed(2)}</div>
-              <div className={`text-[11px] font-semibold uppercase ${weekFinal ? "text-emerald-700" : "text-amber-700"}`}>
-                {weekFinal ? "Final" : "Live"}
+            <div className="mb-3 text-right">
+              <div className="numeral text-3xl leading-none font-extrabold">{fmt(total, 2)}</div>
+              <div className="mt-1">
+                <StatusPill tone={weekFinal ? "final" : "live"}>{weekFinal ? "Final" : "Live"}</StatusPill>
               </div>
             </div>
           )}
         </div>
-        <ul className="space-y-2">
+        <ul>
           {SLOTS.map((slot) => {
             const current = slots[slot] !== null ? byId.get(slots[slot]!) : null;
             const slotLocked = current ? locked.has(current.id) : false;
-            const options = players.filter((p) => accepts(slot, p.position) && (!locked.has(p.id) || p.id === slots[slot]));
-            return (
-              <li key={slot} className="flex items-center gap-3">
-                <span className="w-12 shrink-0 text-xs font-bold text-zinc-500">{SLOT_LABEL[slot]}</span>
-                {canEdit && !slotLocked ? (
-                  <select
-                    value={slots[slot] ?? ""}
-                    onChange={(e) => choose(slot, e.target.value)}
-                    className={`${input} py-2`}
-                    aria-label={`${slot} slot`}
-                  >
-                    <option value="">Empty</option>
-                    {options.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.full_name} ({p.position}, {p.ufl_team?.abbrev ?? "FA"})
-                        {starters.has(p.id) && slots[slot] !== p.id ? " — starting elsewhere" : ""}
-                      </option>
-                    ))}
-                  </select>
+            const editable = canEdit && !slotLocked;
+            const isOpen = open === slot;
+            const options = players.filter(
+              (p) => p.id !== slots[slot] && accepts(slot, p.position) && !locked.has(p.id),
+            );
+            const m = current ? meta(current) : null;
+            const rowInner = (
+              <>
+                {current ? (
+                  <PosBadge pos={current.position} label={SLOT_LABEL[slot]} />
                 ) : (
-                  <div className="flex flex-1 items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm">
-                    {current ? (
-                      <>
-                        <PosBadge pos={current.position} />
-                        <span className="truncate">{current.full_name}</span>
-                      </>
-                    ) : (
-                      <span className="text-zinc-400">Empty</span>
-                    )}
-                    {slotLocked && <span className="ml-auto text-xs font-semibold text-zinc-500">🔒 Locked</span>}
+                  <span className="inline-flex h-6 w-10 shrink-0 items-center justify-center rounded-md border border-dashed border-warn/60 text-[11px] font-bold text-warn">
+                    {SLOT_LABEL[slot]}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 text-left">
+                  <span className={`block truncate text-sm font-semibold ${current ? "" : "text-warn"}`}>{current?.full_name ?? "Empty slot"}</span>
+                  {m && (
+                    <span className="flex items-center gap-1 truncate text-xs text-muted">
+                      {m.locked && <LockIcon />}
+                      {m.text}
+                    </span>
+                  )}
+                </span>
+                <span className="numeral w-12 shrink-0 text-right text-lg">{pts(slots[slot]) !== null ? fmt(pts(slots[slot])!) : "–"}</span>
+                {editable && (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className={`shrink-0 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true">
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                )}
+              </>
+            );
+            return (
+              <li key={slot} className="border-t border-line-soft">
+                {editable ? (
+                  <button
+                    type="button"
+                    onClick={() => setOpen(isOpen ? null : slot)}
+                    aria-expanded={isOpen}
+                    aria-label={`${SLOT_LABEL[slot]} slot: ${current?.full_name ?? "empty"}. Change`}
+                    className={`flex min-h-14 w-full items-center gap-3 px-4 py-2 sm:px-5 ${isOpen ? "bg-brand-soft" : "hover:bg-ground"}`}
+                  >
+                    {rowInner}
+                  </button>
+                ) : (
+                  <div className="flex min-h-14 w-full items-center gap-3 px-4 py-2 sm:px-5">{rowInner}</div>
+                )}
+                {isOpen && (
+                  <div className="border-t border-line-soft bg-ground px-4 py-2 sm:px-5">
+                    <div className="mb-1 text-xs font-medium text-muted">Move into {SLOT_LABEL[slot]}</div>
+                    <ul className="space-y-1">
+                      {options.map((p) => {
+                        const startingAt = SLOTS.find((s) => slots[s] === p.id);
+                        const pm = meta(p);
+                        return (
+                          <li key={p.id}>
+                            <button
+                              type="button"
+                              onClick={() => choose(slot, p.id)}
+                              className="flex min-h-12 w-full items-center gap-3 rounded-lg border border-line bg-surface px-3 py-1.5 text-left hover:border-brand/50"
+                            >
+                              <PosBadge pos={p.position} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-semibold">{p.full_name}</span>
+                                <span className="block truncate text-xs text-muted">
+                                  {pm.text}
+                                  {startingAt ? ` · starting at ${SLOT_LABEL[startingAt]} (swap)` : " · bench"}
+                                </span>
+                              </span>
+                              <span className="numeral w-10 text-right text-base">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                      {options.length === 0 && <li className="py-1 text-sm text-muted">Nobody else on your roster fits this slot right now.</li>}
+                      {current && (
+                        <li>
+                          <button type="button" onClick={() => choose(slot, null)} className="min-h-10 w-full rounded-lg px-3 text-left text-sm font-medium text-muted hover:bg-surface">
+                            Leave {SLOT_LABEL[slot]} empty (scores 0)
+                          </button>
+                        </li>
+                      )}
+                    </ul>
                   </div>
                 )}
-                <span className="w-12 shrink-0 text-right text-sm font-semibold tabular-nums">
-                  {pts(slots[slot]) !== null ? pts(slots[slot])!.toFixed(1) : "–"}
-                </span>
               </li>
             );
           })}
         </ul>
-
-        {canEdit && (
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <button onClick={save} disabled={pending || !dirty} className={btn}>
-              {pending ? "Saving…" : "Save lineup"}
-            </button>
-            <span className="text-xs text-zinc-500">Saving applies to week {week} and every week after it.</span>
-          </div>
-        )}
         {empty.length > 0 && canEdit && (
-          <p className="mt-2 text-sm text-amber-700">Empty slot{empty.length > 1 ? "s" : ""}: {empty.map((s) => SLOT_LABEL[s]).join(", ")}. Empty slots score 0.</p>
-        )}
-        {msg?.error && (
-          <p role="alert" className="mt-2 text-sm font-medium text-red-700">
-            {msg.error}
+          <p className="border-t border-line-soft bg-warn-soft px-4 py-2 text-sm text-warn sm:px-5">
+            Empty slot{empty.length > 1 ? "s" : ""}: {empty.map((s) => SLOT_LABEL[s]).join(", ")}. Empty slots score 0.
           </p>
         )}
-        {msg?.ok && <p className="mt-2 text-sm text-emerald-700">{msg.ok}</p>}
-      </Card>
+        {canEdit && (
+          <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted sm:px-5">
+            Tap a starter to swap. Saving applies to week {week} and every week after it. Players lock at their game&apos;s kickoff.
+          </p>
+        )}
+      </section>
 
-      <Card>
-        <H2>Bench</H2>
-        <ul className="space-y-1.5">
-          {bench.map((p) => (
-            <li key={p.id} className="flex items-center gap-2 text-sm">
-              <PosBadge pos={p.position} />
-              <span className="truncate">{p.full_name}</span>
-              <span className="text-xs text-zinc-500">{p.ufl_team?.abbrev}</span>
-              <span className="ml-auto flex items-center gap-3">
-                {locked.has(p.id) && <span className="text-xs text-zinc-500">🔒</span>}
-                <span className="w-10 text-right text-sm tabular-nums text-zinc-600">
-                  {pts(p.id) !== null ? pts(p.id)!.toFixed(1) : "–"}
+      {/* Save bar: sticks above the phone tab bar while there are unsaved changes. */}
+      {canEdit && (dirty || msg) && (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-3 shadow-lg sm:bottom-4">
+          {dirty && (
+            <>
+              <button onClick={save} disabled={pending} className={btn}>
+                {pending ? "Saving…" : "Save lineup"}
+              </button>
+              <button onClick={reset} disabled={pending} className={btnGhost}>
+                Undo changes
+              </button>
+            </>
+          )}
+          {msg?.error && (
+            <p role="alert" className="text-sm font-medium text-danger">
+              {msg.error}
+            </p>
+          )}
+          {msg?.ok && !dirty && <p className="text-sm font-medium text-brand">{msg.ok}</p>}
+        </div>
+      )}
+
+      <section className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
+        <div className="px-4 pt-4 sm:px-5">
+          <H2 aside={<span className="text-xs text-muted">{bench.length} players</span>}>Bench</H2>
+        </div>
+        <ul>
+          {bench.map((p) => {
+            const pm = meta(p);
+            return (
+              <li key={p.id} className="flex min-h-14 items-center gap-3 border-t border-line-soft px-4 py-2 sm:px-5">
+                <PosBadge pos={p.position} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{p.full_name}</span>
+                  <span className="flex items-center gap-1 truncate text-xs text-muted">
+                    {pm.locked && <LockIcon />}
+                    {pm.text}
+                  </span>
                 </span>
+                <span className="numeral w-12 text-right text-lg text-muted">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
                 {canEdit && !locked.has(p.id) && (
-                  <button onClick={() => drop(p)} disabled={pending} className="text-xs font-semibold text-red-700 disabled:opacity-40">
+                  <button onClick={() => drop(p)} disabled={pending} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-danger hover:bg-danger-soft disabled:opacity-40">
                     Drop
                   </button>
                 )}
-              </span>
-            </li>
-          ))}
-          {bench.length === 0 && <li className="text-sm text-zinc-400">Nobody on the bench.</li>}
+              </li>
+            );
+          })}
+          {bench.length === 0 && <li className="border-t border-line-soft px-4 py-3 text-sm text-muted sm:px-5">Nobody on the bench.</li>}
         </ul>
         {canEdit && (
-          <p className="mt-3 text-xs text-zinc-500">
+          <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted sm:px-5">
             To drop a starter, move him to the bench first. Add players with a waiver claim on the Players tab.
           </p>
         )}
-      </Card>
+      </section>
     </div>
   );
 }

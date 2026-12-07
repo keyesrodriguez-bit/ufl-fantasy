@@ -32,11 +32,11 @@ export function ActionForm({
         {pending ? pendingLabel : submitLabel}
       </button>
       {state?.error && (
-        <p role="alert" className="text-sm text-red-700">
+        <p role="alert" className="text-sm text-danger">
           {state.error}
         </p>
       )}
-      {state?.ok && <p className="text-sm text-emerald-700">{state.ok}</p>}
+      {state?.ok && <p className="text-sm text-brand">{state.ok}</p>}
     </form>
   );
 }

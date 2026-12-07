@@ -30,7 +30,7 @@ async function TradeContent({ params, searchParams }: Pick<Props, "params" | "se
   if (league.commissioner_id !== profile.id) {
     return (
       <Card>
-        <p className="text-sm text-zinc-600">Only the commissioner can enter trades. Agree on it in the group chat, then send it to them.</p>
+        <p className="text-sm text-muted">Only the commissioner can enter trades. Agree on it in the group chat, then send it to them.</p>
       </Card>
     );
   }
@@ -60,7 +60,7 @@ async function TradeContent({ params, searchParams }: Pick<Props, "params" | "se
           <Link
             key={t.id}
             href={`/leagues/${id}/trade?a=${which === "a" ? t.id : a}&b=${which === "b" ? t.id : b}`}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold ${t.id === current ? "bg-zinc-900 text-white" : "bg-white text-zinc-700 ring-1 ring-zinc-200"}`}
+            className={`rounded-md px-2.5 py-1 text-xs font-semibold ${t.id === current ? "bg-ink text-white" : "bg-surface text-ink ring-1 ring-line"}`}
           >
             {t.name}
           </Link>
@@ -76,7 +76,7 @@ async function TradeContent({ params, searchParams }: Pick<Props, "params" | "se
       </H1>
       {league.draft_status !== "done" ? (
         <Card>
-          <p className="text-sm text-zinc-600">Trades open after the draft.</p>
+          <p className="text-sm text-muted">Trades open after the draft.</p>
         </Card>
       ) : (
         <ActionForm action={commishTrade} submitLabel="Make the trade" pendingLabel="Trading…" buttonClassName={btn}>
@@ -91,12 +91,12 @@ async function TradeContent({ params, searchParams }: Pick<Props, "params" | "se
               ] as const
             ).map(([which, tid, other, field]) => (
               <Card key={which}>
-                <div className="mb-1 text-xs font-semibold uppercase text-zinc-500">Team {which === "a" ? 1 : 2} gives up</div>
+                <div className="mb-1 text-xs font-semibold uppercase text-muted">Team {which === "a" ? 1 : 2} gives up</div>
                 {picker(which, tid, other)}
                 <ul className="space-y-1">
                   {of(tid).map((p) => (
                     <li key={p.id}>
-                      <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-zinc-50">
+                      <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-ground">
                         <input type="checkbox" name={field} value={p.id} className="h-4 w-4" />
                         <PosBadge pos={p.position} />
                         <span className="truncate">{p.full_name}</span>

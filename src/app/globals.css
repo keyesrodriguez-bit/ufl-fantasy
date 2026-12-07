@@ -1,11 +1,79 @@
 @import "tailwindcss";
 
-/* Light theme only for v1 (dark mode would need every page styled twice). */
-@theme inline {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+/*
+ * "Scoreboard" design tokens. Light theme only for v1; every color lives here so a
+ * dark theme later is a second set of values, not a rewrite of every page.
+ * Text/background pairs are checked at WCAG AA (4.5:1) or better.
+ */
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-display: "Barlow Condensed", "Arial Narrow", ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-ground: #f5f4ef; /* page background (warm chalk) */
+  --color-surface: #ffffff; /* cards and rows */
+  --color-ink: #15171a; /* primary text; the score bug */
+  --color-muted: #5e6470; /* secondary text, labels */
+  --color-line: #e7e5de; /* borders, dividers */
+  --color-line-soft: #f0eee8; /* row dividers */
+  --color-brand: #0a7a45; /* actions, links, "you", active tab */
+  --color-brand-strong: #075c34; /* hover / pressed */
+  --color-brand-soft: #e6f2ec; /* your row, selected chips */
+  --color-live: #f26b1d; /* live dot only, never text */
+  --color-live-ink: #c2410c; /* "Live" text on light backgrounds */
+  --color-win: #2bd982; /* lead accent on the dark score bug only */
+  --color-ink-muted: #a9aeb8; /* labels on the dark score bug */
+  --color-ink-line: #2c3036; /* dividers on the dark score bug */
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-warn: #8a6100;
+  --color-warn-soft: #fdf3dc;
+
+  /* Position chips: text on tint, 5.7:1 or better. None reuse the brand green. */
+  --color-pos-qb: #9e1f35;
+  --color-pos-qb-bg: #fbe9ec;
+  --color-pos-rb: #1a55bd;
+  --color-pos-rb-bg: #e8f0fd;
+  --color-pos-wr: #5e33ab;
+  --color-pos-wr-bg: #f0eafb;
+  --color-pos-te: #8a5200;
+  --color-pos-te-bg: #fbf1df;
+  --color-pos-k: #0d6666;
+  --color-pos-k-bg: #e2f4f4;
+  --color-pos-dst: #3f4652;
+  --color-pos-dst-bg: #eceef1;
+
+  --radius-card: 16px;
+  --shadow-card: 0 1px 2px rgb(21 23 26 / 6%);
 }
 
 :root {
   color-scheme: light;
+}
+
+body {
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Scores and points: condensed, tabular so columns line up. */
+.numeral {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+/* Visible keyboard focus everywhere. */
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Hide the default disclosure triangle on <summary> where we draw our own. */
+summary.no-marker::-webkit-details-marker {
+  display: none;
+}
+summary.no-marker {
+  list-style: none;
 }
