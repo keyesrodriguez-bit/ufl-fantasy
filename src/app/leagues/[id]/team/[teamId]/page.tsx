@@ -8,6 +8,7 @@ import { BackLink, Card, H1, Loading, Page, WeekStepper } from "@/components/ui"
 import { LeagueTabs } from "@/components/league-tabs";
 import { weekContext } from "@/lib/week";
 import { LineupEditor } from "./lineup-editor";
+import { getSeasonPoints } from "@/lib/scoreboard";
 
 type Props = PageProps<"/leagues/[id]/team/[teamId]">;
 
@@ -59,6 +60,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
     supabase.rpc("team_week_points", { p_team: teamId, p_week: week }),
     supabase.from("stat_weeks").select("is_final").eq("season", league.season).eq("week", week).maybeSingle(),
   ]);
+  const seasonPts = await getSeasonPoints(id);
 
   const loadError = e1 ?? e2 ?? e3 ?? e4 ?? e5;
   if (loadError) throw new Error(`Couldn't load this team: ${loadError.message}`);
@@ -164,6 +166,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           canEdit={canEdit}
           points={points}
           formerIds={formerIds}
+          seasonAvg={Object.fromEntries(Object.entries(seasonPts).map(([k, v]) => [k, v.avg]))}
           kickoffs={kickoffs}
           weekFinal={!!sw?.is_final}
         />

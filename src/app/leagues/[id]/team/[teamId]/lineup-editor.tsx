@@ -36,6 +36,7 @@ export function LineupEditor({
   kickoffs,
   weekFinal,
   formerIds = [],
+  seasonAvg = {},
 }: {
   leagueId: string;
   teamId: string;
@@ -49,6 +50,8 @@ export function LineupEditor({
   weekFinal: boolean;
   /** Started this week but no longer on the roster (history only). */
   formerIds?: number[];
+  /** Season points per game by player id. */
+  seasonAvg?: Record<number, number>;
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
@@ -104,6 +107,10 @@ export function LineupEditor({
   const anyStats = players.some((p) => pts(p.id) !== null);
 
   const meta = (p: Player) => {
+    const m = baseMeta(p);
+    return seasonAvg[p.id] !== undefined ? { ...m, text: `${m.text} · ${seasonAvg[p.id].toFixed(1)}/g` } : m;
+  };
+  const baseMeta = (p: Player) => {
     const team = p.ufl_team?.abbrev ?? "FA";
     if (former.has(p.id)) return { text: `${team} · No longer on roster`, locked: true };
     if (locked.has(p.id)) return { text: `${team} · Locked`, locked: true };

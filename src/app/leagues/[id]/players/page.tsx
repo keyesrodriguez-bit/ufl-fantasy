@@ -8,6 +8,7 @@ import { LeagueTabs } from "@/components/league-tabs";
 import { ActionForm } from "@/components/action-form";
 import { Card, H2, Loading, Page, btnGhost, chip } from "@/components/ui";
 import { runWaiversNow } from "../../actions";
+import { getSeasonPoints } from "@/lib/scoreboard";
 import { FreeAgents, MyClaims, type Claim } from "./waiver-ui";
 
 type Props = PageProps<"/leagues/[id]/players">;
@@ -41,7 +42,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
   if (e0) throw new Error(e0.message);
   const week = (cur as number) ?? 1;
 
-  const [r1, r2, r3, r4, r5] = await Promise.all([
+  const [r1, r2, r3, r4, r5, seasonPts] = await Promise.all([
     supabase.from("players").select(PLAYER_SELECT).eq("season", league.season).neq("status", "released").order("full_name").returns<Player[]>(),
     supabase.from("roster_spots").select("player_id, fantasy_team_id").eq("league_id", id),
     supabase
@@ -58,6 +59,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
       .neq("type", "draft")
       .order("created_at", { ascending: false })
       .limit(25),
+    getSeasonPoints(id),
   ]);
   const err = r1.error ?? r2.error ?? r3.error ?? r4.error ?? r5.error;
   if (err) throw new Error(err.message);
@@ -147,7 +149,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
             />
           )}
 
-          {teamId && <FreeAgents leagueId={id} teamId={teamId} freeAgents={freeAgents} myRoster={myRoster} />}
+          {teamId && <FreeAgents leagueId={id} teamId={teamId} freeAgents={freeAgents} myRoster={myRoster} season={seasonPts} />}
 
           <Card className="mt-5">
             <H2>Recent moves</H2>

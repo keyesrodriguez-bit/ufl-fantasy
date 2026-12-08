@@ -148,3 +148,18 @@ export function orient(m: BoardMatchup, teamId?: string | null) {
     ? { leftId: m.home_team_id, rightId: m.away_team_id, leftPts: m.homePts, rightPts: m.awayPts }
     : { leftId: m.away_team_id, rightId: m.home_team_id, leftPts: m.awayPts, rightPts: m.homePts };
 }
+
+export type SeasonLine = { games: number; total: number; avg: number };
+
+/** Season totals per player under this league's scoring (needs 009 SQL). */
+export async function getSeasonPoints(leagueId: string): Promise<Record<number, SeasonLine>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("league_player_season_points", { p_league: leagueId });
+  if (error) throw new Error(`Couldn't load season points: ${error.message}`);
+  return Object.fromEntries(
+    ((data ?? []) as { player_id: number; games: number; total: number; avg: number }[]).map((r) => [
+      r.player_id,
+      { games: r.games, total: Number(r.total), avg: Number(r.avg) },
+    ]),
+  );
+}

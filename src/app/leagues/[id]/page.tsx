@@ -155,7 +155,10 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
                   <th scope="col" className="py-1.5 pr-2 font-medium">Team</th>
                   <th scope="col" className="py-1.5 pr-2 text-right font-medium">W-L-T</th>
                   <th scope="col" className="py-1.5 pr-2 text-right font-medium">PF</th>
-                  <th scope="col" className="py-1.5 pr-4 text-right font-medium sm:pr-5">PA</th>
+                  <th scope="col" className="py-1.5 pr-4 text-right font-medium sm:pr-2">
+                    <abbr title="Points per game" className="no-underline">PPG</abbr>
+                  </th>
+                  <th scope="col" className="hidden py-1.5 pr-5 text-right font-medium sm:table-cell">PA</th>
                 </tr>
               </thead>
               <tbody>
@@ -178,7 +181,10 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
                         {s.wins}-{s.losses}-{s.ties}
                       </td>
                       <td className="numeral py-2 pr-2 text-right text-base">{fmt(Number(s.points_for))}</td>
-                      <td className="numeral py-2 pr-4 text-right text-base text-muted sm:pr-5">{fmt(Number(s.points_against))}</td>
+                      <td className="numeral py-2 pr-4 text-right text-base sm:pr-2">
+                        {s.wins + s.losses + s.ties > 0 ? fmt(Number(s.points_for) / (s.wins + s.losses + s.ties)) : "–"}
+                      </td>
+                      <td className="numeral hidden py-2 pr-5 text-right text-base text-muted sm:table-cell">{fmt(Number(s.points_against))}</td>
                     </tr>
                   );
                 })}
@@ -186,7 +192,8 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
             </table>
           </div>
           <p className="mt-2 text-xs text-muted">
-            Top {cut} make the playoffs (weeks 9–10), above the dashed line. Tiebreaker: points for.
+            Top {cut} make the playoffs (weeks 9–10), above the dashed line. Tiebreaker: points for. PPG = points
+            for ÷ games played.
           </p>
         </Card>
       )}
