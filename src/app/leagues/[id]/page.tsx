@@ -326,7 +326,7 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
                         </span>
                         {done && (
                           <span className="numeral shrink-0 text-base text-muted">
-                            {Number(m.away_points).toFixed(1)}–{Number(m.home_points).toFixed(1)}
+                            {Number(m.away_points).toFixed(2)}–{Number(m.home_points).toFixed(2)}
                           </span>
                         )}
                       </div>

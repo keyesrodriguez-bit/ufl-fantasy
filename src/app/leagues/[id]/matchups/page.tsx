@@ -89,11 +89,24 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
               compact={!mine}
               left={{ name: teamName(o.leftId), sub: `${mine ? "You · " : ""}${record.get(o.leftId) ?? ""}`, points: o.leftPts, highlight: mine && lead > 0 }}
               right={{ name: teamName(o.rightId), sub: record.get(o.rightId) ?? "", points: o.rightPts }}
-              stats={[
-                { label: mine ? "Lead" : "Margin", value: `${lead >= 0 ? "+" : ""}${fmt(lead)}`, accent: mine && lead > 0 },
-                { label: "Left to play", value: `${board.leftToPlay(o.leftId)} vs ${board.leftToPlay(o.rightId)}` },
-                { label: "Next kickoff", value: next ? shortKickoff(next).replace(/:00/, "") : "—" },
-              ]}
+              stats={
+                board.isFinal
+                  ? [
+                      {
+                        label: "Result",
+                        value: mine
+                          ? lead > 0 ? "Won" : lead < 0 ? "Lost" : "Tied"
+                          : lead === 0 ? "Tied" : `${teamName(lead > 0 ? o.leftId : o.rightId)} won`,
+                        accent: mine && lead > 0,
+                      },
+                      { label: "Margin", value: fmt(Math.abs(lead)) },
+                    ]
+                  : [
+                      { label: mine ? "Lead" : "Margin", value: `${lead >= 0 ? "+" : ""}${fmt(lead)}`, accent: mine && lead > 0 },
+                      { label: "Left to play", value: `${board.leftToPlay(o.leftId)} vs ${board.leftToPlay(o.rightId)}` },
+                      { label: "Next kickoff", value: next ? shortKickoff(next).replace(/:00/, "") : "—" },
+                    ]
+              }
             />
           );
           return (

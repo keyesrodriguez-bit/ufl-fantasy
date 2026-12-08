@@ -16,6 +16,7 @@ export function ActionForm({
   pendingLabel = "Working…",
   buttonClassName,
   className = "space-y-4",
+  confirmText,
 }: {
   action: Action;
   children?: ReactNode;
@@ -23,10 +24,16 @@ export function ActionForm({
   pendingLabel?: string;
   buttonClassName: string;
   className?: string;
+  /** Ask "are you sure?" before running (for deletes). */
+  confirmText?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   return (
-    <form action={formAction} className={className}>
+    <form
+      action={formAction}
+      className={className}
+      onSubmit={confirmText ? (e) => { if (!window.confirm(confirmText)) e.preventDefault(); } : undefined}
+    >
       {children}
       <button type="submit" disabled={pending} className={buttonClassName}>
         {pending ? pendingLabel : submitLabel}

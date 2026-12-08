@@ -114,7 +114,8 @@ export function LockIcon({ className = "" }: { className?: string }) {
   );
 }
 
-export const fmt = (n: number, digits = 1) => n.toFixed(digits);
+/** Fantasy points: always 2 decimals so close games never look tied. */
+export const fmt = (n: number, digits = 2) => n.toFixed(digits);
 
 /**
  * The navy "score bug": two score tiles under a LIVE/FINAL tag, like a TV score package.

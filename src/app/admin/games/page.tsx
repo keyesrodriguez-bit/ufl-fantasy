@@ -64,7 +64,7 @@ async function GamesContent({ searchParams }: { searchParams: Props["searchParam
                   </div>
                   <div className="text-xs text-muted">{formatEastern(g.kickoff_at)}</div>
                 </div>
-                <ActionForm action={deleteGame} submitLabel="Delete" pendingLabel="…" buttonClassName={btnDanger} className="">
+                <ActionForm action={deleteGame} submitLabel="Delete" pendingLabel="…" buttonClassName={btnDanger} className="" confirmText={`Delete ${abbr.get(g.away_team_id)} at ${abbr.get(g.home_team_id)}? Its kickoff and final score are removed.`}>
                   <input type="hidden" name="game_id" value={g.id} />
                 </ActionForm>
               </div>

@@ -158,7 +158,7 @@ export function LineupEditor({
                     </span>
                   )}
                 </span>
-                <span className="numeral w-12 shrink-0 text-right text-lg">{pts(slots[slot]) !== null ? fmt(pts(slots[slot])!) : "–"}</span>
+                <span className="numeral w-14 shrink-0 text-right text-lg">{pts(slots[slot]) !== null ? fmt(pts(slots[slot])!) : "–"}</span>
                 {editable && (
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className={`shrink-0 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true">
                     <path d="M6 9l6 6 6-6" />
@@ -203,7 +203,7 @@ export function LineupEditor({
                                   {startingAt ? ` · starting at ${SLOT_LABEL[startingAt]} (swap)` : " · bench"}
                                 </span>
                               </span>
-                              <span className="numeral w-10 text-right text-base">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
+                              <span className="numeral w-12 text-right text-base">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
                             </button>
                           </li>
                         );
@@ -274,7 +274,7 @@ export function LineupEditor({
                     {pm.text}
                   </span>
                 </span>
-                <span className="numeral w-12 text-right text-lg text-muted">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
+                <span className="numeral w-14 text-right text-lg text-muted">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
                 {canEdit && !locked.has(p.id) && (
                   <button onClick={() => drop(p)} disabled={pending} className="min-h-9 rounded-md px-2 text-xs font-semibold text-danger hover:bg-danger-soft disabled:opacity-40">
                     Drop
