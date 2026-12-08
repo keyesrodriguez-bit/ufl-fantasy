@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getLeague } from "@/lib/league";
 import { getCurrentWeek, getWeekBoard, orient, shortKickoff } from "@/lib/scoreboard";
+import { getCoach } from "@/lib/coach-server";
 import { LeagueTabs } from "@/components/league-tabs";
 import { HeadToHead } from "@/components/head-to-head";
 import { Card, H2, Loading, Page, ScoreBug, StatusPill, UflTicker, WeekStepper, fmt } from "@/components/ui";
@@ -47,6 +48,25 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
     ]),
   );
   const teamName = (tid: string) => teams.find((t) => t.id === tid)?.name ?? "?";
+  const coachWeek = board.isFinal ? (await getCoach(league, teams)).byWeek[week] : undefined;
+  const coachStrip = (leftId: string, rightId: string) => {
+    const l = coachWeek?.[leftId];
+    const r = coachWeek?.[rightId];
+    if (!l || !r) return null;
+    const side = (c: typeof l, align: string) => (
+      <div className={align}>
+        <span className="font-display text-xs font-bold uppercase tracking-[0.08em] text-muted">Coach </span>
+        <span className="numeral text-base">{c.rating !== null ? `${c.rating}%` : "–"}</span>
+        <div className="text-xs text-muted">{c.left > 0 ? `${fmt(c.left)} left on bench` : "Best possible lineup"}</div>
+      </div>
+    );
+    return (
+      <div className="grid grid-cols-2 gap-3 rounded-card border border-line bg-surface px-4 py-2.5">
+        {side(l, "")}
+        {side(r, "text-right")}
+      </div>
+    );
+  };
   const status = board.isFinal ? "final" : board.anyStarted ? "live" : "upcoming";
   const stageLabel = (isPlayoff: boolean) =>
     isPlayoff ? (week === 10 || teams.length < 6 ? "Championship" : "Semifinal") : "Regular season";
@@ -115,6 +135,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
               {mine ? (
                 <div className="space-y-3">
                   {bug}
+                  {coachStrip(o.leftId, o.rightId)}
                   <HeadToHead left={leftLine} right={rightLine} leftLabel="Your lineup" rightLabel="Theirs" />
                 </div>
               ) : (
@@ -126,7 +147,8 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
                       <span className="hidden group-open:inline">Hide lineups</span>
                     </span>
                   </summary>
-                  <div className="mt-2">
+                  <div className="mt-2 space-y-2">
+                    {coachStrip(o.leftId, o.rightId)}
                     <HeadToHead left={leftLine} right={rightLine} />
                   </div>
                 </details>

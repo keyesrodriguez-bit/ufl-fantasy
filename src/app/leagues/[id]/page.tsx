@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, teamOwnerLabel } from "@/lib/league";
 import { getCurrentWeek, getWeekBoard, orient } from "@/lib/scoreboard";
+import { getCoach } from "@/lib/coach-server";
 import { ActionForm } from "@/components/action-form";
 import { LeagueTabs } from "@/components/league-tabs";
 import { Card, H1, H2, Loading, Page, StatusPill, btn, btnDanger, btnGhost, fmt, input } from "@/components/ui";
@@ -38,6 +39,7 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
   let standings: { fantasy_team_id: string; wins: number; losses: number; ties: number; points_for: number; points_against: number; rank: number }[] = [];
   let finalWeeks = new Set<number>();
   let thisWeek: Awaited<ReturnType<typeof getWeekBoard>> | null = null;
+  let coach: Awaited<ReturnType<typeof getCoach>> | null = null;
   if (inSeason) {
     const supabase = await createClient();
     const [{ data: m, error }, { data: st, error: e2 }, { data: sw, error: e3 }, cur] = await Promise.all([
@@ -57,6 +59,7 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
     standings = (st ?? []) as typeof standings;
     finalWeeks = new Set((sw ?? []).map((w) => w.week));
     thisWeek = await getWeekBoard(league, cur);
+    if (finalWeeks.size > 0) coach = await getCoach(league, teams);
   }
   const matchups = all.filter((m) => !m.is_playoff);
   const playoffs = all.filter((m) => m.is_playoff);
@@ -158,7 +161,10 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
                   <th scope="col" className="py-1.5 pr-4 text-right font-medium sm:pr-2">
                     <abbr title="Points per game" className="no-underline">PPG</abbr>
                   </th>
-                  <th scope="col" className="hidden py-1.5 pr-5 text-right font-medium sm:table-cell">PA</th>
+                  <th scope="col" className="hidden py-1.5 pr-2 text-right font-medium sm:table-cell">PA</th>
+                  <th scope="col" className="hidden py-1.5 pr-5 text-right font-medium sm:table-cell">
+                    <abbr title="Season Coach Rating: points scored ÷ best possible lineup" className="no-underline">Coach</abbr>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -184,7 +190,10 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
                       <td className="numeral py-2 pr-4 text-right text-base sm:pr-2">
                         {s.wins + s.losses + s.ties > 0 ? fmt(Number(s.points_for) / (s.wins + s.losses + s.ties)) : "–"}
                       </td>
-                      <td className="numeral hidden py-2 pr-5 text-right text-base text-muted sm:table-cell">{fmt(Number(s.points_against))}</td>
+                      <td className="numeral hidden py-2 pr-2 text-right text-base text-muted sm:table-cell">{fmt(Number(s.points_against))}</td>
+                      <td className="numeral hidden py-2 pr-5 text-right text-base sm:table-cell">
+                        {coach?.season[s.fantasy_team_id]?.rating != null ? `${coach.season[s.fantasy_team_id].rating}%` : "–"}
+                      </td>
                     </tr>
                   );
                 })}
@@ -193,8 +202,31 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
           </div>
           <p className="mt-2 text-xs text-muted">
             Top {cut} make the playoffs (weeks 9–10), above the dashed line. Tiebreaker: points for. PPG = points
-            for ÷ games played.
+            for ÷ games played. Coach = points scored ÷ best possible lineup, all season.
           </p>
+        </Card>
+      )}
+
+      {/* Weekly awards for the latest final week */}
+      {coach && coach.latest !== null && coach.awards.length > 0 && (
+        <Card className="mb-5">
+          <H2 aside={<span className="text-xs text-muted">Final</span>}>Week {coach.latest} awards</H2>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {coach.awards.map((a) => (
+              <li key={a.key} className="rounded-md border border-line-soft bg-ground/60 p-3">
+                <div className="font-display text-xs font-bold uppercase tracking-[0.08em] text-brand">{a.title}</div>
+                <div className="numeral mt-0.5 text-2xl leading-tight">{a.value}</div>
+                <div className="truncate text-sm font-semibold">{a.team}</div>
+                {a.detail && <div className="truncate text-xs text-muted">{a.detail}</div>}
+              </li>
+            ))}
+          </ul>
+          {myTeam && coach.byWeek[coach.latest]?.[myTeam.id] && coach.byWeek[coach.latest][myTeam.id].left > 0 && (
+            <p className="mt-3 text-sm text-muted">
+              You left <span className="font-semibold text-ink">{fmt(coach.byWeek[coach.latest][myTeam.id].left)}</span> on the bench in
+              week {coach.latest} (best possible lineup: {fmt(coach.byWeek[coach.latest][myTeam.id].optimal)}).
+            </p>
+          )}
         </Card>
       )}
 
