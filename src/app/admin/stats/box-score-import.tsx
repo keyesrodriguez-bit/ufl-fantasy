@@ -56,7 +56,9 @@ export function BoxScoreImport({ sheet, teamName, abbrev }: { sheet: SheetPlayer
     setMsg(null);
     if (!t || !all) return;
     const mine = all.filter((s) => s.team === t);
-    const names = [...new Set(mine.flatMap((s) => s.rows.map((r) => r.name)))];
+    // Only names with fantasy-scoring stats (tacklers only count toward the team defense).
+    const lines = extract(mine, all.filter((s) => s.team !== t)).players;
+    const names = Object.keys(lines).filter((n) => Object.values(lines[n]).some((v) => v));
     setMap(Object.fromEntries(names.map((n) => [n, matchName(n, sheet) ?? ""])));
   }
 

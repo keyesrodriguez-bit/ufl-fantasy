@@ -159,7 +159,8 @@ export function extract(team: Section[], opp: Section[]): Extracted {
     s ? (s.total ? num(cell(s, s.total, col)) : s.rows.reduce((a, r) => a + num(cell(s, r.cells, col)), 0)) : 0;
   dst.sacks = sum(def, "SACKS");
   dst.def_int = sum(ints, "INT");
-  dst.def_td = def && def.columns.includes("TD") ? sum(def, "TD") : sum(ints, "TD");
+  // A pick-six can show only in the Interceptions table: take whichever table shows more.
+  dst.def_td = Math.max(def && def.columns.includes("TD") ? sum(def, "TD") : 0, sum(ints, "TD"));
   dst.fumble_rec = sum(opp.find((s) => s.kind === "Fumbles"), "LOST");
   if (!def) notes.push("No Defense section found: sacks left at 0.");
   notes.push("Not in a box score: 2-pt / 3-pt conversions, safeties and blocked kicks. Add those by hand if any happened.");
