@@ -35,6 +35,7 @@ export function LineupEditor({
   points,
   kickoffs,
   weekFinal,
+  formerIds = [],
 }: {
   leagueId: string;
   teamId: string;
@@ -46,6 +47,8 @@ export function LineupEditor({
   points: Record<number, number | null>;
   kickoffs: Record<number, string>;
   weekFinal: boolean;
+  /** Started this week but no longer on the roster (history only). */
+  formerIds?: number[];
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
@@ -58,7 +61,8 @@ export function LineupEditor({
   const byId = new Map(players.map((p) => [p.id, p]));
   const locked = new Set(lockedIds);
   const starters = new Set(Object.values(slots).filter((v): v is number => v !== null));
-  const bench = players.filter((p) => !starters.has(p.id));
+  const former = new Set(formerIds);
+  const bench = players.filter((p) => !starters.has(p.id) && !former.has(p.id));
   const dirty = SLOTS.some((s) => (initialSlots[s] ?? null) !== slots[s]);
 
   function choose(slot: Slot, newId: number | null) {
@@ -101,6 +105,7 @@ export function LineupEditor({
 
   const meta = (p: Player) => {
     const team = p.ufl_team?.abbrev ?? "FA";
+    if (former.has(p.id)) return { text: `${team} · No longer on roster`, locked: true };
     if (locked.has(p.id)) return { text: `${team} · Locked`, locked: true };
     if (kickoffs[p.id]) return { text: `${team} · ${kickoffLabel(kickoffs[p.id])}`, locked: false };
     return { text: `${team} · No game`, locked: false };

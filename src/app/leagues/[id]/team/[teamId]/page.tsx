@@ -63,9 +63,27 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   const loadError = e1 ?? e2 ?? e3 ?? e4 ?? e5;
   if (loadError) throw new Error(`Couldn't load this team: ${loadError.message}`);
   const players = (roster ?? []).map((r) => r.player);
+  // Past lineups can include players this team has since dropped or traded. Load them
+  // (and their starter points for this week) so history doesn't show as an empty slot.
+  const rosterIds = new Set(players.map((p) => p.id));
+  const formerIds = (lineup ?? []).map((l) => l.player_id as number).filter((pid) => pid && !rosterIds.has(pid));
+  const extraPoints: Record<number, number> = {};
+  if (formerIds.length) {
+    const [{ data: former, error: fe }, { data: ws, error: we }] = await Promise.all([
+      supabase.from("players").select(`${PLAYER_SELECT}, ufl_team_id`).in("id", formerIds).returns<(Player & { ufl_team_id: number | null })[]>(),
+      supabase.rpc("league_week_scores", { p_league: id, p_week: week }),
+    ]);
+    if (fe ?? we) throw new Error(`Couldn't load this team: ${(fe ?? we)!.message}`);
+    players.push(...(former ?? []));
+    for (const r of (ws ?? []) as { fantasy_team_id: string; player_id: number; points: number }[]) {
+      if (r.fantasy_team_id === teamId && formerIds.includes(r.player_id)) extraPoints[r.player_id] = Number(r.points);
+    }
+  }
   const order: Record<string, number> = { QB: 0, RB: 1, WR: 2, TE: 3, K: 4, DST: 5 };
   players.sort((a, b) => order[a.position] - order[b.position] || a.full_name.localeCompare(b.full_name));
-  const lockedIds = players.filter((p) => p.ufl_team_id && lockedUflTeams.has(p.ufl_team_id)).map((p) => p.id);
+  const lockedIds = players
+    .filter((p) => (p.ufl_team_id && lockedUflTeams.has(p.ufl_team_id)) || formerIds.includes(p.id))
+    .map((p) => p.id);
   const slots = Object.fromEntries((lineup ?? []).map((l) => [l.slot, l.player_id as number]));
   // Kickoff time for each rostered player's real game this week (none = no game).
   const kickoffByUfl = new Map<number, string>();
@@ -84,6 +102,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
       p.has_stats ? Number(p.points) : null,
     ]),
   );
+  Object.assign(points, extraPoints);
   const myTeam = teams.find((t) => t.owner_id === profile.id);
   const canEdit = manageableTeamIds(league, teams, profile.id).includes(teamId) && league.draft_status === "done";
   const opponentId = matchup ? (matchup.home_team_id === teamId ? matchup.away_team_id : matchup.home_team_id) : null;
@@ -144,6 +163,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           lockedIds={lockedIds}
           canEdit={canEdit}
           points={points}
+          formerIds={formerIds}
           kickoffs={kickoffs}
           weekFinal={!!sw?.is_final}
         />
