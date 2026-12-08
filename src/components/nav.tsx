@@ -13,7 +13,10 @@ export async function Nav() {
               Admin
             </Link>
           )}
-          <span className="hidden px-2 text-ink-dim sm:inline">{profile.display_name}</span>
+          <Link href="/account" className="rounded-md px-2.5 py-1.5 font-medium text-ink-muted hover:bg-ink-2 hover:text-white">
+            <span className="hidden sm:inline">{profile.display_name}</span>
+            <span className="sm:hidden">Account</span>
+          </Link>
           <form action={signOut}>
             <button className="rounded-md px-2.5 py-1.5 font-medium text-ink-muted hover:bg-ink-2 hover:text-white">Sign out</button>
           </form>

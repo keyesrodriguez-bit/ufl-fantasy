@@ -4,6 +4,7 @@ const TABS = [
   { href: "/admin", label: "Players & teams" },
   { href: "/admin/games", label: "UFL games" },
   { href: "/admin/stats", label: "Stats & finalize" },
+  { href: "/admin/users", label: "Users & backup" },
 ];
 
 export function AdminNav({ active }: { active: string }) {

@@ -81,7 +81,7 @@ async function LoginForms({ searchParams }: { searchParams: PageProps<"/login">[
         </ActionForm>
       </Card>
       {mode === "signin" && (
-        <p className="mt-4 text-center text-xs text-muted">Forgot your password? Ask the commissioner to reset it.</p>
+        <p className="mt-4 text-center text-xs text-muted">Forgot your password? Text the commissioner for a temporary one, then change it under Account.</p>
       )}
     </>
   );

@@ -1,0 +1,40 @@
+# Watches the live app. If a check fails, the run goes red and GitHub emails you
+# (Settings → Notifications → Actions: "Only notify for failed workflows").
+#  - daily: database reachable + waiver cron job present (also keeps Supabase awake)
+#  - Wed/Thu/Fri after the 13:00 UTC waiver run: waivers actually ran and succeeded
+name: Health check
+
+on:
+  schedule:
+    - cron: "41 12 * * *"
+    - cron: "40 14 * * 3,4,5"
+  workflow_dispatch:
+    inputs:
+      expect_waivers:
+        description: "Also require a successful waiver run in the last 6 hours"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check /api/health
+        env:
+          APP_URL: ${{ vars.APP_URL || 'https://ufl-fantasy.vercel.app' }}
+          EXPECT: ${{ (github.event.schedule == '40 14 * * 3,4,5' || inputs.expect_waivers) && 'waivers' || '' }}
+        run: |
+          url="$APP_URL/api/health${EXPECT:+?expect=$EXPECT}"
+          echo "Checking $url"
+          for attempt in 1 2 3; do
+            code=$(curl -sS -o body.json -w '%{http_code}' --max-time 30 "$url" || echo 000)
+            echo "Attempt $attempt: HTTP $code"
+            cat body.json 2>/dev/null; echo
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::error title=UFL Fantasy health check failed::$(cat body.json 2>/dev/null)"
+          exit 1
