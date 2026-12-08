@@ -10,6 +10,7 @@ import { weekContext } from "@/lib/week";
 import { LineupEditor } from "./lineup-editor";
 import { getSeasonPoints } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
+import { rosterAt, type Tx } from "@/lib/coach";
 
 type Props = PageProps<"/leagues/[id]/team/[teamId]">;
 
@@ -73,22 +74,30 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
 
   const loadError = e1 ?? e2 ?? e3 ?? e4 ?? e5;
   if (loadError) throw new Error(`Couldn't load this team: ${loadError.message}`);
-  const players = (roster ?? []).map((r) => r.player);
-  // Past lineups can include players this team has since dropped or traded. Load them
-  // (and their starter points for this week) so history doesn't show as an empty slot.
-  const rosterIds = new Set(players.map((p) => p.id));
-  const formerIds = (lineup ?? []).map((l) => l.player_id as number).filter((pid) => pid && !rosterIds.has(pid));
+  const current = (roster ?? []).map((r) => r.player);
+  const currentIds = new Set(current.map((p) => p.id));
+  // Show the roster as it was for this week: undo moves that took effect after it
+  // (a player added in week 3 isn't on the week 1 bench; one dropped in week 3 is).
+  const { data: txs, error: te } = await supabase
+    .from("transactions")
+    .select("id, type, fantasy_team_id, player_id, details")
+    .eq("league_id", id);
+  if (te) throw new Error(`Couldn't load this team: ${te.message}`);
+  const atWeek = rosterAt({ [teamId]: [...currentIds] }, (txs ?? []) as Tx[], week)[teamId] ?? new Set<number>();
+  const starterIds = (lineup ?? []).map((l) => l.player_id as number).filter(Boolean);
+  const shownIds = new Set([...atWeek, ...starterIds]);
+  const players = current.filter((p) => shownIds.has(p.id));
+  // Players who were on the team that week but have since left: load them and their points.
+  const formerIds = [...shownIds].filter((pid) => !currentIds.has(pid));
   const extraPoints: Record<number, number> = {};
   if (formerIds.length) {
-    const [{ data: former, error: fe }, { data: ws, error: we }] = await Promise.all([
+    const [{ data: former, error: fe }, { data: wp, error: we }] = await Promise.all([
       supabase.from("players").select(`${PLAYER_SELECT}, ufl_team_id`).in("id", formerIds).returns<(Player & { ufl_team_id: number | null })[]>(),
-      supabase.rpc("league_week_scores", { p_league: id, p_week: week }),
+      supabase.rpc("league_player_week_points", { p_league: id }).eq("week", week).in("player_id", formerIds),
     ]);
     if (fe ?? we) throw new Error(`Couldn't load this team: ${(fe ?? we)!.message}`);
     players.push(...(former ?? []));
-    for (const r of (ws ?? []) as { fantasy_team_id: string; player_id: number; points: number }[]) {
-      if (r.fantasy_team_id === teamId && formerIds.includes(r.player_id)) extraPoints[r.player_id] = Number(r.points);
-    }
+    for (const r of (wp ?? []) as { player_id: number; points: number }[]) extraPoints[r.player_id] = Number(r.points);
   }
   const order: Record<string, number> = { QB: 0, RB: 1, WR: 2, TE: 3, K: 4, DST: 5 };
   players.sort((a, b) => order[a.position] - order[b.position] || a.full_name.localeCompare(b.full_name));

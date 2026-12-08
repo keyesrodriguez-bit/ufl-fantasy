@@ -49,7 +49,7 @@ export function LineupEditor({
   points: Record<number, number | null>;
   kickoffs: Record<number, string>;
   weekFinal: boolean;
-  /** Started this week but no longer on the roster (history only). */
+  /** On the team that week but no longer on the roster (history only, locked). */
   formerIds?: number[];
   /** Season points per game by player id. */
   seasonAvg?: Record<number, number>;
@@ -68,7 +68,7 @@ export function LineupEditor({
   const locked = new Set(lockedIds);
   const starters = new Set(Object.values(slots).filter((v): v is number => v !== null));
   const former = new Set(formerIds);
-  const bench = players.filter((p) => !starters.has(p.id) && !former.has(p.id));
+  const bench = players.filter((p) => !starters.has(p.id));
   const dirty = SLOTS.some((s) => (initialSlots[s] ?? null) !== slots[s]);
 
   function choose(slot: Slot, newId: number | null) {
