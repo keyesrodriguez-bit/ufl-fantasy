@@ -7,6 +7,7 @@ import { ActionForm } from "@/components/action-form";
 import { BackLink, Card, H1, H2, Loading, Page, PosBadge, btn, btnGhost } from "@/components/ui";
 import { AdminNav, SeasonWeekPicker } from "../admin-nav";
 import { finalizeWeek, saveTeamStats, unfinalizeWeek } from "../stats-actions";
+import { BoxScoreImport } from "./box-score-import";
 
 type Props = PageProps<"/admin/stats">;
 
@@ -129,6 +130,14 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
         ))}
       </div>
 
+      {team && sorted.length > 0 && (
+        <BoxScoreImport
+          key={`${team.id}-${week}`}
+          sheet={sorted.map((p) => ({ id: p.id, full_name: p.full_name, position: p.position }))}
+          teamName={team.name}
+          abbrev={team.abbrev}
+        />
+      )}
       {team && (
         <Card>
           <H2>

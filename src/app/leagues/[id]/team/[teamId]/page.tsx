@@ -9,6 +9,7 @@ import { LeagueTabs } from "@/components/league-tabs";
 import { weekContext } from "@/lib/week";
 import { LineupEditor } from "./lineup-editor";
 import { getSeasonPoints } from "@/lib/scoreboard";
+import { rankPlayers } from "@/lib/rankings";
 
 type Props = PageProps<"/leagues/[id]/team/[teamId]">;
 
@@ -61,6 +62,14 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
     supabase.from("stat_weeks").select("is_final").eq("season", league.season).eq("week", week).maybeSingle(),
   ]);
   const seasonPts = await getSeasonPoints(id);
+  // Position ranks are league-wide, so rank against every player in the season.
+  const { data: pool, error: poolErr } = await supabase
+    .from("players")
+    .select("id, position, full_name")
+    .eq("season", league.season)
+    .neq("status", "released");
+  if (poolErr) throw new Error(poolErr.message);
+  const ranks = rankPlayers(pool ?? [], seasonPts);
 
   const loadError = e1 ?? e2 ?? e3 ?? e4 ?? e5;
   if (loadError) throw new Error(`Couldn't load this team: ${loadError.message}`);
@@ -167,6 +176,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           points={points}
           formerIds={formerIds}
           seasonAvg={Object.fromEntries(Object.entries(seasonPts).map(([k, v]) => [k, v.avg]))}
+          posRanks={Object.fromEntries(Object.entries(ranks).map(([k, v]) => [k, v.label]))}
           kickoffs={kickoffs}
           weekFinal={!!sw?.is_final}
         />

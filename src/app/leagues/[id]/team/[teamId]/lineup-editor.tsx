@@ -37,6 +37,7 @@ export function LineupEditor({
   weekFinal,
   formerIds = [],
   seasonAvg = {},
+  posRanks = {},
 }: {
   leagueId: string;
   teamId: string;
@@ -52,6 +53,8 @@ export function LineupEditor({
   formerIds?: number[];
   /** Season points per game by player id. */
   seasonAvg?: Record<number, number>;
+  /** League-wide position rank by PPG, e.g. "WR3". */
+  posRanks?: Record<number, string>;
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
@@ -108,7 +111,8 @@ export function LineupEditor({
 
   const meta = (p: Player) => {
     const m = baseMeta(p);
-    return seasonAvg[p.id] !== undefined ? { ...m, text: `${m.text} · ${seasonAvg[p.id].toFixed(1)}/g` } : m;
+    if (seasonAvg[p.id] === undefined) return m;
+    return { ...m, text: `${m.text} · ${seasonAvg[p.id].toFixed(1)}/g${posRanks[p.id] ? ` · ${posRanks[p.id]}` : ""}` };
   };
   const baseMeta = (p: Player) => {
     const team = p.ufl_team?.abbrev ?? "FA";

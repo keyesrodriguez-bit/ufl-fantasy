@@ -24,6 +24,7 @@ export function FreeAgents({
   freeAgents,
   myRoster,
   season,
+  ranks = {},
 }: {
   leagueId: string;
   teamId: string;
@@ -31,6 +32,8 @@ export function FreeAgents({
   myRoster: Player[];
   /** Season points by player id (league scoring). */
   season: Record<number, { games: number; total: number; avg: number }>;
+  /** Position rank by PPG, e.g. "WR3". */
+  ranks?: Record<number, { label: string }>;
 }) {
   const [pos, setPos] = useState<Position | "ALL">("ALL");
   const [q, setQ] = useState("");
@@ -118,7 +121,10 @@ export function FreeAgents({
             <PosBadge pos={p.position} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">{p.full_name}</div>
-              <div className="text-xs text-muted">{p.ufl_team?.abbrev ?? "FA"}</div>
+              <div className="text-xs text-muted">
+                {p.ufl_team?.abbrev ?? "FA"}
+                {ranks[p.id] && <span className="font-semibold text-ink"> · {ranks[p.id].label}</span>}
+              </div>
             </div>
             {anyStats && (
               <div className="shrink-0 text-right">

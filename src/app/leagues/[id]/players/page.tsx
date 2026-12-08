@@ -10,6 +10,8 @@ import { Card, H2, Loading, Page, btnGhost, chip } from "@/components/ui";
 import { runWaiversNow } from "../../actions";
 import { getSeasonPoints } from "@/lib/scoreboard";
 import { FreeAgents, MyClaims, type Claim } from "./waiver-ui";
+import { PlayerRankings } from "./rankings";
+import { rankPlayers } from "@/lib/rankings";
 
 type Props = PageProps<"/leagues/[id]/players">;
 
@@ -73,6 +75,10 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
   const pending = claims.filter((c) => c.status === "pending");
   const recentResults = claims.filter((c) => c.status !== "pending").slice(0, 8);
   const teamName = (tid: string | null) => teams.find((t) => t.id === tid)?.name ?? "?";
+  const view = sp.view === "rankings" ? "rankings" : "waivers";
+  const ranks = rankPlayers(players, seasonPts);
+  const owner = Object.fromEntries([...rostered].map(([pid, tid]) => [pid, { teamId: tid, name: teamName(tid) }]));
+  const viewHref = (v: string) => `/leagues/${id}/players?${new URLSearchParams({ ...(teamId && manageable.length > 1 ? { team: teamId } : {}), ...(v === "rankings" ? { view: v } : {}) })}`;
 
   return (
     <>
@@ -84,6 +90,19 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
         </Card>
       ) : (
         <>
+          <nav aria-label="Players view" className="mb-4 flex gap-1">
+            <Link href={viewHref("waivers")} aria-current={view === "waivers" ? "page" : undefined} className={chip(view === "waivers")}>
+              Waivers
+            </Link>
+            <Link href={viewHref("rankings")} aria-current={view === "rankings" ? "page" : undefined} className={chip(view === "rankings")}>
+              Rankings
+            </Link>
+          </nav>
+
+          {view === "rankings" ? (
+            <PlayerRankings players={players} season={seasonPts} ranks={ranks} owner={owner} myTeamId={myTeam?.id} />
+          ) : (
+          <>
           {manageable.length > 1 && (
             <div className="mb-4 flex flex-wrap gap-1 text-sm">
               <span className="mr-1 self-center text-muted">Acting for:</span>
@@ -149,7 +168,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
             />
           )}
 
-          {teamId && <FreeAgents leagueId={id} teamId={teamId} freeAgents={freeAgents} myRoster={myRoster} season={seasonPts} />}
+          {teamId && <FreeAgents leagueId={id} teamId={teamId} freeAgents={freeAgents} myRoster={myRoster} season={seasonPts} ranks={ranks} />}
 
           <Card className="mt-5">
             <H2>Recent moves</H2>
@@ -179,6 +198,8 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
               })}
             </ul>
           </Card>
+          </>
+          )}
         </>
       )}
     </>
