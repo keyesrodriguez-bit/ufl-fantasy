@@ -66,7 +66,7 @@ async function UsersContent() {
       </Card>
 
       <Card>
-        <H2 aside={<span className="text-xs text-muted">{users.length} accounts</span>}>Accounts</H2>
+        <H2 aside={<span className="text-xs text-muted">{users.length} {users.length === 1 ? "account" : "accounts"}</span>}>Accounts</H2>
         <p className="mb-4 text-sm text-muted">
           Password emails are off, so if a friend forgets theirs, set a temporary one here and text it to them. They
           can pick their own under Account.

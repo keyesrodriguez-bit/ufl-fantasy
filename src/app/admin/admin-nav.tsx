@@ -1,10 +1,10 @@
 import Link from "next/link";
 
 const TABS = [
-  { href: "/admin", label: "Players & teams" },
-  { href: "/admin/games", label: "UFL games" },
-  { href: "/admin/stats", label: "Stats & finalize" },
-  { href: "/admin/users", label: "Users & backup" },
+  { href: "/admin", label: "Players & teams", short: "Players" },
+  { href: "/admin/games", label: "UFL games", short: "Games" },
+  { href: "/admin/stats", label: "Stats & finalize", short: "Stats" },
+  { href: "/admin/users", label: "Users & backup", short: "Users" },
 ];
 
 export function AdminNav({ active }: { active: string }) {
@@ -16,7 +16,8 @@ export function AdminNav({ active }: { active: string }) {
           href={t.href}
           className={`flex-1 rounded-md px-3 py-1.5 text-center ${active === t.href ? "bg-surface shadow-sm" : "text-muted"}`}
         >
-          {t.label}
+          <span className="hidden sm:inline">{t.label}</span>
+          <span className="sm:hidden">{t.short}</span>
         </Link>
       ))}
     </div>
