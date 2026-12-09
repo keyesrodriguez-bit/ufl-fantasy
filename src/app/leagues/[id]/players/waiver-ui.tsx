@@ -3,6 +3,7 @@
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Player, Position } from "@/lib/league";
+import { dropChoices, type RosterLimits } from "@/lib/roster";
 import { Card, H2, PosBadge, btn, btnGhost, chip, input } from "@/components/ui";
 import { cancelClaim, moveClaim, submitClaim } from "../../actions";
 
@@ -25,11 +26,14 @@ export function FreeAgents({
   myRoster,
   season,
   ranks = {},
+  limits,
 }: {
   leagueId: string;
   teamId: string;
   freeAgents: Player[];
   myRoster: Player[];
+  /** League roster size + position limits (claims must stay legal). */
+  limits: RosterLimits;
   /** Season points by player id (league scoring). */
   season: Record<number, { games: number; total: number; avg: number }>;
   /** Position rank by PPG, e.g. "WR3". */
@@ -48,14 +52,15 @@ export function FreeAgents({
     .sort((a, b) => (anyStats && sort === "pts" ? total(b) - total(a) : 0) || a.full_name.localeCompare(b.full_name));
   const line = (p: Player) =>
     season[p.id] ? `${season[p.id].total.toFixed(1)} pts · ${season[p.id].avg.toFixed(1)}/g` : "No stats yet";
-  const rosterFull = myRoster.length >= 12;
+  const choices = picked ? dropChoices(myRoster, picked, limits) : null;
+  const noLegalDrop = !!choices && !choices.noDropOk && choices.allowed.length === 0;
 
   return (
     <Card>
       <H2>Free agents</H2>
 
-      {picked && (
-        <form action={action} className="mb-4 space-y-3 rounded-md border border-brand/50 bg-brand-soft p-3">
+      {picked && choices && (
+        <form key={picked.id} action={action} className="mb-4 space-y-3 rounded-md border border-brand/50 bg-brand-soft p-3">
           <input type="hidden" name="league_id" value={leagueId} />
           <input type="hidden" name="team_id" value={teamId} />
           <input type="hidden" name="add_player_id" value={picked.id} />
@@ -66,20 +71,35 @@ export function FreeAgents({
             <span className="text-xs text-muted">{line(picked)}</span>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-ink">
-              Drop {rosterFull ? "(required, your roster is full)" : "(optional)"}
+            <label className="mb-1 block text-xs font-medium text-ink" htmlFor="drop_player_id">
+              Drop {choices.noDropOk ? "(optional)" : "(required)"}
             </label>
-            <select name="drop_player_id" className={input} required={rosterFull} defaultValue="">
-              <option value="">{rosterFull ? "Choose a player to drop" : "Nobody"}</option>
-              {myRoster.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name} ({p.position}){season[p.id] ? ` · ${season[p.id].total.toFixed(1)} pts` : ""}
-                </option>
-              ))}
-            </select>
+            {choices.reason && <p className="mb-1.5 text-xs text-muted">{choices.reason}</p>}
+            {noLegalDrop ? (
+              <p className="text-sm font-medium text-danger">There&apos;s no one you could drop to make room for him.</p>
+            ) : (
+              <select
+                id="drop_player_id"
+                name="drop_player_id"
+                className={input}
+                required={!choices.noDropOk}
+                defaultValue={!choices.noDropOk && choices.allowed.length === 1 ? String(choices.allowed[0].id) : ""}
+              >
+                {(choices.noDropOk || choices.allowed.length > 1) && (
+                  <option value="">{choices.noDropOk ? "Nobody" : "Choose a player to drop"}</option>
+                )}
+                {myRoster
+                  .filter((p) => choices.allowed.some((a) => a.id === p.id))
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name} ({p.position}){season[p.id] ? ` · ${season[p.id].total.toFixed(1)} pts` : ""}
+                    </option>
+                  ))}
+              </select>
+            )}
           </div>
           <div className="flex gap-2">
-            <button type="submit" disabled={pending} className={btn}>
+            <button type="submit" disabled={pending || noLegalDrop} className={btn}>
               {pending ? "Submitting…" : "Submit claim"}
             </button>
             <button type="button" onClick={() => setPicked(null)} className={btnGhost}>

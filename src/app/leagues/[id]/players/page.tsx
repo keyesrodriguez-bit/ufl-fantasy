@@ -154,7 +154,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
               <p className="mt-1 text-sm text-muted">
                 Every add is a waiver claim. Claims run <span className="font-semibold text-ink">Wed, Thu and Fri at 9 AM ET</span>.
                 The worst team picks first, and the order stays fixed all week. Rosters max out at 12 (QB 1, RB 4, WR 5,
-                TE 3, K 1, DST 1).
+                TE 3, K 1, DST 1). A claim has to keep your roster inside those limits, so at a full position you can only drop someone who plays it.
               </p>
             </details>
           </Card>
@@ -168,7 +168,17 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
             />
           )}
 
-          {teamId && <FreeAgents leagueId={id} teamId={teamId} freeAgents={freeAgents} myRoster={myRoster} season={seasonPts} ranks={ranks} />}
+          {teamId && (
+            <FreeAgents
+              leagueId={id}
+              teamId={teamId}
+              freeAgents={freeAgents}
+              myRoster={myRoster}
+              season={seasonPts}
+              ranks={ranks}
+              limits={league.settings}
+            />
+          )}
 
           <Card className="mt-5">
             <H2>Recent moves</H2>
