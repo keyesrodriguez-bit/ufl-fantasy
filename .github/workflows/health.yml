@@ -27,6 +27,16 @@ jobs:
           APP_URL: ${{ vars.APP_URL || 'https://ufl-fantasy.vercel.app' }}
           EXPECT: ${{ (github.event.schedule == '40 14 * * 3,4,5' || inputs.expect_waivers) && 'waivers' || '' }}
         run: |
+          # GitHub can start scheduled runs hours late. If the Wed/Thu/Fri
+          # waiver check starts outside the 6 h window after the 13:00 UTC run
+          # (13:00–18:59 UTC, Wed–Fri), do a plain check instead of a false alarm.
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$EXPECT" = "waivers" ]; then
+            hour=$((10#$(date -u +%H))); dow=$(date -u +%u)
+            if [ "$hour" -lt 13 ] || [ "$hour" -ge 19 ] || [ "$dow" -lt 3 ] || [ "$dow" -gt 5 ]; then
+              echo "::notice title=Late scheduled run::Started $(date -u '+%a %H:%M UTC'), outside the waiver window. Running a plain health check."
+              EXPECT=""
+            fi
+          fi
           url="$APP_URL/api/health${EXPECT:+?expect=$EXPECT}"
           echo "Checking $url"
           for attempt in 1 2 3; do
