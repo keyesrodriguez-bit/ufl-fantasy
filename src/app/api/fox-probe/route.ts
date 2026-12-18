@@ -1,16 +1,14 @@
 import { type NextRequest } from "next/server";
-import { getProfile } from "@/lib/auth";
 
 /**
- * TEMPORARY (Fox box-score import, step 1). Admin only.
+ * TEMPORARY (Fox box-score import, step 1). Preview deployments only (404 in production).
  *   /api/fox-probe?id=90            → can Vercel download Fox's page? status, size, tables found
  *   /api/fox-probe?id=90&raw=1      → the page trimmed to text-ish HTML (for test fixtures)
  *   /api/fox-probe?path=/ufl/scores?seasonType=reg%26week=1&raw=1 → any foxsports.com/ufl path
  * Removed again before merging to main.
  */
 export async function GET(request: NextRequest) {
-  const me = await getProfile();
-  if (!me?.is_admin) return new Response("Not found", { status: 404 });
+  if (process.env.VERCEL_ENV === "production") return new Response("Not found", { status: 404 });
 
   const q = request.nextUrl.searchParams;
   const id = q.get("id");
