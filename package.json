@@ -9,7 +9,7 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:sql": "node scripts/sql-test.mjs"
+    "test:sql": "node scripts/sql-test.mjs && node scripts/sql-full.mjs supabase/tests/playoffs.sql"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

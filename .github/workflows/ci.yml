@@ -35,7 +35,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
 
   sql:
-    name: SQL scoring tests (throwaway Postgres)
+    name: SQL tests — scoring + full-season playoffs (throwaway Postgres)
     runs-on: ubuntu-latest
     services:
       postgres:
