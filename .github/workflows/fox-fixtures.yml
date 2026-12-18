@@ -1,0 +1,29 @@
+# TEMPORARY: grabs Fox Sports fixtures for the box-score import tests. Removed before merge.
+name: Fox fixtures
+on:
+  push:
+    branches: [fox-import]
+    paths: [".github/workflows/fox-fixtures.yml"]
+permissions:
+  contents: write
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: >
+          node scripts/fox-fixtures.mjs src/lib/__tests__/fixtures
+          "/ufl/week-1-columbus-aviators-vs-orlando-storm-mar-29-2026-game-boxscore-90?tab=boxscore"
+          "/ufl/week-3-columbus-aviators-vs-dallas-renegades-apr-12-2026-game-boxscore-97?tab=boxscore"
+          "/ufl/week-10-houston-gamblers-vs-birmingham-stallions-may-30-2026-game-boxscore-124?tab=boxscore"
+          "/ufl/week-5-dc-defenders-vs-birmingham-stallions-apr-24-2026-game-boxscore-103?tab=boxscore"
+          "/ufl/conference-championship-dc-defenders-vs-orlando-storm-jun-07-2026-game-boxscore-127?tab=boxscore"
+          "/ufl/scores?seasonType=reg&week=1"
+          "/ufl/scores?seasonType=post&week=1"
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/lib/__tests__/fixtures
+          git commit -m "Fox Sports test fixtures (trimmed)" && git push || echo "nothing to commit"
