@@ -7,6 +7,11 @@ import { getLeague, manageableTeamIds, teamOwnerLabel } from "@/lib/league";
 import { getCurrentWeek, getWeekBoard, orient } from "@/lib/scoreboard";
 import { getCoach } from "@/lib/coach-server";
 import { ShareRecapButton } from "@/components/share-recap";
+import { LineupAlert } from "@/components/lineup-alert";
+import { LeagueInsights, type ManagerView, type PowerView } from "@/components/league-insights";
+import { allPlay, managerStats, pct, powerRankings, recText, type Rec } from "@/lib/power";
+import { getActivity } from "@/lib/activity-server";
+import { ActivityFeed } from "@/components/activity-feed";
 import { ActionForm } from "@/components/action-form";
 import { LeagueTabs } from "@/components/league-tabs";
 import { Card, H1, H2, Loading, Page, StatusPill, btn, btnDanger, btnGhost, fmt, input } from "@/components/ui";
@@ -83,6 +88,39 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
   }
   const otherTeamsIRun = mine.filter((tid) => tid !== myTeam?.id);
 
+  // Power rankings + manager stats (finalized weeks only).
+  let power: PowerView[] = [];
+  let managers: ManagerView[] = [];
+  if (coach && anyFinal) {
+    const weekScores: Record<number, Record<string, number>> = {};
+    for (const m of matchups) {
+      if (!finalWeeks.has(m.week) || m.home_points === null || m.away_points === null) continue;
+      (weekScores[m.week] ??= {})[m.home_team_id] = Number(m.home_points);
+      weekScores[m.week][m.away_team_id] = Number(m.away_points);
+    }
+    const ap = allPlay(weekScores);
+    const record: Record<string, Rec> = Object.fromEntries(standings.map((s) => [s.fantasy_team_id, { w: s.wins, l: s.losses, t: s.ties }]));
+    const pf = Object.fromEntries(standings.map((s) => [s.fantasy_team_id, Number(s.points_for)]));
+    const standing = Object.fromEntries(standings.map((s) => [s.fantasy_team_id, s.rank]));
+    power = powerRankings({ record, pointsFor: pf, allPlay: ap }).map((r) => ({
+      teamId: r.teamId,
+      rank: r.rank,
+      score: r.score,
+      record: recText(r.record),
+      allPlay: recText(r.allPlay),
+      allPlayPct: pct(r.allPlay),
+      pointsFor: r.pointsFor,
+      standing: standing[r.teamId] ?? r.rank,
+    }));
+    managers = managerStats(
+      coach.byWeek,
+      all
+        .filter((m) => finalWeeks.has(m.week) && m.home_points !== null && m.away_points !== null)
+        .map((m) => ({ week: m.week, home: m.home_team_id, away: m.away_team_id, homePts: Number(m.home_points), awayPts: Number(m.away_points) })),
+    );
+  }
+  const activity = inSeason ? await getActivity(id, 6) : null;
+
   return (
     <>
       <H1
@@ -97,6 +135,17 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
         drafted={inSeason}
         drafting={league.draft_status === "in_progress"}
       />
+
+      {thisWeek && myTeam && (
+        <LineupAlert
+          leagueId={league.id}
+          teamId={myTeam.id}
+          week={thisWeek.week}
+          rows={thisWeek.lineup(myTeam.id)}
+          weekHasGames={thisWeek.ticker.length > 0}
+          isFinal={thisWeek.isFinal}
+        />
+      )}
 
       {/* Before / during the draft: the one thing to do next. */}
       {league.draft_status === "not_started" && (
@@ -237,6 +286,16 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
         </Card>
       )}
 
+      {power.length > 0 && (
+        <LeagueInsights
+          leagueId={league.id}
+          names={Object.fromEntries(teams.map((t) => [t.id, t.name]))}
+          myTeamId={myTeam?.id}
+          power={power}
+          managers={managers}
+        />
+      )}
+
       {/* Playoffs */}
       {playoffs.length > 0 && (
         <Card className="mb-5">
@@ -302,6 +361,23 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
               );
             })}
           </ul>
+        </Card>
+      )}
+
+      {activity && (
+        <Card className="mb-5">
+          <H2
+            aside={
+              activity.total > activity.events.length ? (
+                <Link href={`/leagues/${league.id}/activity`} className="text-sm font-semibold text-brand hover:underline">
+                  All activity ({activity.total})
+                </Link>
+              ) : undefined
+            }
+          >
+            League activity
+          </H2>
+          <ActivityFeed leagueId={league.id} events={activity.events} players={activity.players} teamName={teamName} />
         </Card>
       )}
 

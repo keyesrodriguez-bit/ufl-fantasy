@@ -188,6 +188,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           posRanks={Object.fromEntries(Object.entries(ranks).map(([k, v]) => [k, v.label]))}
           kickoffs={kickoffs}
           weekFinal={!!sw?.is_final}
+          weekHasGames={kickoffByUfl.size > 0}
         />
       )}
     </>

@@ -3,9 +3,13 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getLeague } from "@/lib/league";
-import { getCurrentWeek, getWeekBoard, orient, shortKickoff } from "@/lib/scoreboard";
+import { getCurrentWeek, getSeasonPoints, getWeekBoard, orient, shortKickoff, type LineupRow } from "@/lib/scoreboard";
+import { projectTeam, winProbability } from "@/lib/projection";
+import { getTopPerformers } from "@/lib/performers";
+import { TopPerformers } from "@/components/top-performers";
 import { getCoach } from "@/lib/coach-server";
 import { ShareRecapButton } from "@/components/share-recap";
+import { LineupAlert } from "@/components/lineup-alert";
 import { LeagueTabs } from "@/components/league-tabs";
 import { HeadToHead } from "@/components/head-to-head";
 import { Card, H2, Loading, Page, ScoreBug, StatusPill, UflTicker, WeekStepper, fmt } from "@/components/ui";
@@ -37,10 +41,19 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
   const week = Number.isInteger(req) && req >= 1 && req <= weeks ? req : cur;
 
   const supabase = await createClient();
-  const [board, { data: st, error: stErr }] = await Promise.all([
+  const [board, { data: st, error: stErr }, season, performers] = await Promise.all([
     getWeekBoard(league, week),
     supabase.rpc("league_standings", { p_league: id }),
+    getSeasonPoints(id),
+    getTopPerformers(league, teams.map((t) => t.id), week),
   ]);
+  // Projection = points so far + season PPG for starters still to play (no UFL projection feed exists).
+  const project = (rows: LineupRow[]) =>
+    projectTeam(
+      rows
+        .filter((r) => r.player)
+        .map((r) => ({ status: r.status, points: r.points, ppg: season[r.player!.id]?.avg ?? null, hasGame: !!r.kickoff })),
+    );
   if (stErr) throw new Error(stErr.message);
   const record = new Map(
     ((st ?? []) as { fantasy_team_id: string; wins: number; losses: number; ties: number }[]).map((s) => [
@@ -84,6 +97,9 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
       <LeagueTabs leagueId={id} active="matchups" myTeamId={myTeam?.id} drafted={league.draft_status === "done"} />
       <WeekStepper week={week} weeks={weeks} current={cur} hrefFor={(w) => `/leagues/${id}/matchups?week=${w}`} />
       <UflTicker games={board.ticker} />
+      {myTeam && week === cur && (
+        <LineupAlert leagueId={id} teamId={myTeam.id} week={week} rows={board.lineup(myTeam.id)} weekHasGames={board.ticker.length > 0} isFinal={board.isFinal} />
+      )}
       {board.isFinal && sorted.length > 0 && (
         <div className="mb-4">
           <ShareRecapButton leagueId={id} week={week} leagueName={league.name} />
@@ -108,13 +124,18 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
           const next = board.nextKickoff([o.leftId, o.rightId]);
           const leftLine = board.lineup(o.leftId);
           const rightLine = board.lineup(o.rightId);
+          const lp = project(leftLine);
+          const rp = project(rightLine);
+          const showProj = !board.isFinal && (lp.known || rp.known) && board.ticker.length > 0;
+          const winPct = showProj ? winProbability(lp, rp) : undefined;
           const bug = (
             <ScoreBug
               status={status}
               label={`Week ${week} · ${stageLabel(m.is_playoff)}`}
               compact={!mine}
-              left={{ name: teamName(o.leftId), sub: `${mine ? "You · " : ""}${record.get(o.leftId) ?? ""}`, points: o.leftPts, highlight: mine && lead > 0 }}
-              right={{ name: teamName(o.rightId), sub: record.get(o.rightId) ?? "", points: o.rightPts }}
+              left={{ name: teamName(o.leftId), sub: `${mine ? "You · " : ""}${record.get(o.leftId) ?? ""}`, points: o.leftPts, highlight: mine && lead > 0, proj: showProj ? lp.projected : undefined }}
+              right={{ name: teamName(o.rightId), sub: record.get(o.rightId) ?? "", points: o.rightPts, proj: showProj ? rp.projected : undefined }}
+              winPct={winPct}
               stats={
                 board.isFinal
                   ? [
@@ -142,7 +163,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
                 <div className="space-y-3">
                   {bug}
                   {coachStrip(o.leftId, o.rightId)}
-                  <HeadToHead left={leftLine} right={rightLine} leftLabel="Your lineup" rightLabel="Theirs" />
+                  <HeadToHead left={leftLine} right={rightLine} leftLabel="Your lineup" rightLabel="Theirs" leagueId={id} />
                 </div>
               ) : (
                 <details className="group">
@@ -155,7 +176,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
                   </summary>
                   <div className="mt-2 space-y-2">
                     {coachStrip(o.leftId, o.rightId)}
-                    <HeadToHead left={leftLine} right={rightLine} />
+                    <HeadToHead left={leftLine} right={rightLine} leagueId={id} />
                   </div>
                 </details>
               )}
@@ -167,8 +188,20 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
       {!board.isFinal && sorted.length > 0 && (
         <p className="mt-5 flex flex-wrap items-center gap-2 text-xs text-muted">
           <StatusPill tone={status === "live" ? "live" : "muted"}>{status === "live" ? "Provisional" : "Not started"}</StatusPill>
-          Scores update as the commissioner enters box scores, and lock in when the week is finalized.
+          Scores update as the commissioner enters box scores, and lock in when the week is finalized. Projections = points so far
+          plus each remaining starter&apos;s season points per game; win chance comes from those.
         </p>
+      )}
+
+      {performers.length > 0 && (
+        <TopPerformers
+          leagueId={id}
+          week={week}
+          performers={performers}
+          names={Object.fromEntries(teams.map((t) => [t.id, t.name]))}
+          myTeamId={myTeam?.id}
+          isFinal={board.isFinal}
+        />
       )}
     </>
   );

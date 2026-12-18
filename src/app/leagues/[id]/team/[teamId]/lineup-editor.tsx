@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Player, Position } from "@/lib/league";
 import { H2, LockIcon, PosBadge, StatusPill, btn, btnGhost, fmt } from "@/components/ui";
 import { dropPlayer, saveLineup } from "../../../actions";
+import { issueSummary, lineupIssues, suggestLineup } from "@/lib/lineup-help";
 
 const SLOTS = ["QB", "RB", "WR1", "WR2", "TE", "FLEX", "K", "DST"] as const;
 type Slot = (typeof SLOTS)[number];
@@ -38,6 +40,7 @@ export function LineupEditor({
   formerIds = [],
   seasonAvg = {},
   posRanks = {},
+  weekHasGames = false,
 }: {
   leagueId: string;
   teamId: string;
@@ -55,6 +58,8 @@ export function LineupEditor({
   seasonAvg?: Record<number, number>;
   /** League-wide position rank by PPG, e.g. "WR3". */
   posRanks?: Record<number, string>;
+  /** Does this week have any real UFL games scheduled? (No → don't flag "no game".) */
+  weekHasGames?: boolean;
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
@@ -103,7 +108,17 @@ export function LineupEditor({
     setMsg(null);
   }
 
-  const empty = SLOTS.filter((s) => slots[s] === null);
+  const hasGame = (id: number) => !weekHasGames || !!kickoffs[id];
+  const issues = lineupIssues(slots, players, hasGame, (id) => locked.has(id));
+  // Projection for the "Best lineup" button: season PPG, 0 with no game this week.
+  const projection = (id: number) => (hasGame(id) ? (seasonAvg[id] ?? 0) : -1);
+  const suggested = suggestLineup(slots, players.filter((p) => !former.has(p.id)), projection, (id) => locked.has(id));
+  const suggestionDiffers = SLOTS.some((s) => suggested[s] !== slots[s]);
+  function applyBest() {
+    setMsg(null);
+    setOpen(null);
+    setSlots(suggested);
+  }
   const pts = (id: number | null) => (id !== null && points[id] !== undefined && points[id] !== null ? points[id]! : null);
   const savedStarters = SLOTS.map((s) => initialSlots[s]).filter((v): v is number => v !== undefined && v !== null);
   const total = savedStarters.reduce((sum, id) => sum + (pts(id) ?? 0), 0);
@@ -136,7 +151,23 @@ export function LineupEditor({
     <div className="space-y-4">
       <section className="overflow-hidden rounded-card border border-line bg-surface shadow-card">
         <div className="flex items-end justify-between gap-3 px-4 pt-4 pb-2 sm:px-5">
-          <H2>Starters</H2>
+          <div>
+            <H2>Starters</H2>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={applyBest}
+                disabled={!suggestionDiffers || pending}
+                title="Starts your highest points-per-game players who have a game this week. Locked players stay put. Review, then save."
+                className="-mt-1 mb-2 inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-ground disabled:opacity-45"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                  <path d="M13 2L3 14h9l-1 8 10-12h-9z" />
+                </svg>
+                {suggestionDiffers ? "Best lineup (by PPG)" : "Best lineup is set"}
+              </button>
+            )}
+          </div>
           {anyStats && (
             <div className="mb-3 text-right">
               <div className="numeral text-3xl leading-none font-extrabold">{fmt(total, 2)}</div>
@@ -239,9 +270,9 @@ export function LineupEditor({
             );
           })}
         </ul>
-        {empty.length > 0 && canEdit && (
-          <p className="border-t border-line-soft bg-warn-soft px-4 py-2 text-sm text-warn sm:px-5">
-            Empty slot{empty.length > 1 ? "s" : ""}: {empty.map((s) => SLOT_LABEL[s]).join(", ")}. Empty slots score 0.
+        {issues.length > 0 && canEdit && (
+          <p role="status" className="border-t border-line-soft bg-warn-soft px-4 py-2 text-sm text-warn sm:px-5">
+            {issueSummary(issues)}. They score 0.
           </p>
         )}
         {weekFinal && (
@@ -289,7 +320,9 @@ export function LineupEditor({
               <li key={p.id} className="flex min-h-14 items-center gap-3 border-t border-line-soft px-4 py-2 sm:px-5">
                 <PosBadge pos={p.position} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{p.full_name}</span>
+                  <Link href={`/leagues/${leagueId}/players/${p.id}`} className="block truncate text-sm font-semibold hover:underline">
+                    {p.full_name}
+                  </Link>
                   <span className="flex items-center gap-1 truncate text-xs text-muted">
                     {pm.locked && <LockIcon />}
                     {pm.text}

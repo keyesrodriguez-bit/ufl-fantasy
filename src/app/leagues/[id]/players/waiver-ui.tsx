@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Player, Position } from "@/lib/league";
@@ -27,6 +28,7 @@ export function FreeAgents({
   season,
   ranks = {},
   limits,
+  initialQuery = "",
 }: {
   leagueId: string;
   teamId: string;
@@ -38,9 +40,11 @@ export function FreeAgents({
   season: Record<number, { games: number; total: number; avg: number }>;
   /** Position rank by PPG, e.g. "WR3". */
   ranks?: Record<number, { label: string }>;
+  /** Pre-filled search (from a player card's "Put in a waiver claim"). */
+  initialQuery?: string;
 }) {
   const [pos, setPos] = useState<Position | "ALL">("ALL");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const anyStats = Object.keys(season).length > 0;
   const [sort, setSort] = useState<"pts" | "name">("pts");
   const [picked, setPicked] = useState<Player | null>(null);
@@ -140,7 +144,9 @@ export function FreeAgents({
           <li key={p.id} className="flex items-center gap-3 py-2">
             <PosBadge pos={p.position} />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{p.full_name}</div>
+              <Link href={`/leagues/${leagueId}/players/${p.id}`} className="block truncate text-sm font-medium hover:underline">
+                {p.full_name}
+              </Link>
               <div className="text-xs text-muted">
                 {p.ufl_team?.abbrev ?? "FA"}
                 {ranks[p.id] && <span className="font-semibold text-ink"> · {ranks[p.id].label}</span>}

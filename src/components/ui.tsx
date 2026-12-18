@@ -128,13 +128,16 @@ export function ScoreBug({
   right,
   stats,
   compact = false,
+  winPct,
 }: {
   status: "live" | "final" | "upcoming";
   label?: ReactNode;
-  left: { name: string; sub?: string; points: number; highlight?: boolean };
-  right: { name: string; sub?: string; points: number; highlight?: boolean };
+  left: { name: string; sub?: string; points: number; highlight?: boolean; proj?: number };
+  right: { name: string; sub?: string; points: number; highlight?: boolean; proj?: number };
   stats?: { label: string; value: ReactNode; accent?: boolean }[];
   compact?: boolean;
+  /** Left team's chance to win (0–100); draws the Sleeper-style win bar. */
+  winPct?: number;
 }) {
   const leftLeads = left.points > right.points;
   const rightLeads = right.points > left.points;
@@ -154,6 +157,7 @@ export function ScoreBug({
       <div className={`numeral ${size} leading-none font-extrabold ${trails ? "text-[#c9d3e3]" : "text-white"}`}>
         {fmt(side.points)}
       </div>
+      {side.proj !== undefined && <div className="numeral mt-1 text-sm text-ink-muted">Proj {fmt(side.proj)}</div>}
       {leads && <span className="sr-only">leading</span>}
     </div>
   );
@@ -167,6 +171,18 @@ export function ScoreBug({
         {tile(left, leftLeads, rightLeads, false)}
         {tile(right, rightLeads, leftLeads, true)}
       </div>
+      {winPct !== undefined && (
+        <div className="px-3.5 pb-3" aria-label={`Win chance: ${left.name} ${winPct}%, ${right.name} ${100 - winPct}%`}>
+          <div className="mb-1 flex justify-between font-display text-xs font-bold uppercase tracking-[0.08em]">
+            <span className={winPct >= 50 ? "text-white" : "text-ink-muted"}>{winPct}%</span>
+            <span className="text-ink-muted">Win chance</span>
+            <span className={winPct <= 50 ? "text-white" : "text-ink-muted"}>{100 - winPct}%</span>
+          </div>
+          <div className="flex h-1.5 overflow-hidden rounded-full bg-[#5b6b85]">
+            <div className="bg-win" style={{ width: `${winPct}%` }} />
+          </div>
+        </div>
+      )}
       {stats && stats.length > 0 && (
         <dl className="grid border-t border-ink-line" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
           {stats.map((s, i) => (

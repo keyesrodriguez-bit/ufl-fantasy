@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { LineupRow } from "@/lib/scoreboard";
 import { shortKickoff } from "@/lib/scoreboard";
 import { LockIcon, PosBadge, fmt } from "@/components/ui";
@@ -21,7 +22,28 @@ function Points({ r, win }: { r: LineupRow; win: boolean }) {
 }
 
 /** Slot-by-slot comparison of two lineups. Left is the viewer's team when they're in it. */
-export function HeadToHead({ left, right, leftLabel = "Lineup", rightLabel = "Lineup" }: { left: LineupRow[]; right: LineupRow[]; leftLabel?: string; rightLabel?: string }) {
+export function HeadToHead({
+  left,
+  right,
+  leftLabel = "Lineup",
+  rightLabel = "Lineup",
+  leagueId,
+}: {
+  left: LineupRow[];
+  right: LineupRow[];
+  leftLabel?: string;
+  rightLabel?: string;
+  /** When set, player names link to their player card. */
+  leagueId?: string;
+}) {
+  const name = (r: LineupRow) =>
+    r.player && leagueId ? (
+      <Link href={`/leagues/${leagueId}/players/${r.player.id}`} className="hover:underline">
+        {r.player.full_name}
+      </Link>
+    ) : (
+      (r.player?.full_name ?? "Empty")
+    );
   return (
     <div className="overflow-hidden rounded-card border border-line bg-surface">
       <div className="flex justify-between px-3.5 pt-2.5 pb-1.5 font-display text-[13px] font-bold uppercase tracking-[0.08em] text-muted sm:px-4">
@@ -42,7 +64,7 @@ export function HeadToHead({ left, right, leftLabel = "Lineup", rightLabel = "Li
             >
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className={`truncate text-[13px] font-semibold ${l.player ? "" : "text-muted"}`}>{l.player?.full_name ?? "Empty"}</div>
+                  <div className={`truncate text-[13px] font-semibold ${l.player ? "" : "text-muted"}`}>{name(l)}</div>
                   <div className="flex items-center gap-1 truncate text-[11px] text-muted">
                     {l.status === "played" && <LockIcon />}
                     {sub(l)}
@@ -56,7 +78,7 @@ export function HeadToHead({ left, right, leftLabel = "Lineup", rightLabel = "Li
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <Points r={r} win={bothIn && r.points > l.points} />
                 <div className="min-w-0 text-right">
-                  <div className={`truncate text-[13px] font-semibold ${r.player ? "" : "text-muted"}`}>{r.player?.full_name ?? "Empty"}</div>
+                  <div className={`truncate text-[13px] font-semibold ${r.player ? "" : "text-muted"}`}>{name(r)}</div>
                   <div className="flex items-center justify-end gap-1 truncate text-[11px] text-muted">
                     {r.status === "played" && <LockIcon />}
                     {sub(r)}

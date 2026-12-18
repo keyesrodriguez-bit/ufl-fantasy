@@ -24,3 +24,16 @@ export const FIELDS_BY_POS: Record<string, StatField[]> = {
   K: ["pat_made", "pat_missed", "fg_0_39", "fg_40_49", "fg_50_59", "fg_60_plus", "fg_missed"],
   DST: ["sacks", "def_int", "fumble_rec", "def_td", "safeties", "blocked_kicks", "points_allowed"],
 };
+
+/** Short box-score line for a player's week, e.g. "231 Pass yds, 2 Pass TD, 1 INT". Zeros are skipped. */
+export function statLine(pos: string, s: Partial<Record<StatField, number | string | null>>): string {
+  const parts: string[] = [];
+  for (const f of FIELDS_BY_POS[pos] ?? []) {
+    const v = s[f];
+    if (v === null || v === undefined) continue;
+    const n = Number(v);
+    if (n === 0 && f !== "points_allowed") continue;
+    parts.push(`${n} ${STAT_LABEL[f]}`);
+  }
+  return parts.join(", ") || "No stats";
+}

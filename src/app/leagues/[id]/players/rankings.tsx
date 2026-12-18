@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { Player, Position } from "@/lib/league";
 import type { Rank } from "@/lib/rankings";
 import { Card, H2, PosBadge, chip } from "@/components/ui";
@@ -14,7 +15,9 @@ export function PlayerRankings({
   ranks,
   owner,
   myTeamId,
+  leagueId,
 }: {
+  leagueId: string;
   players: Player[];
   season: Record<number, { games: number; total: number; avg: number }>;
   ranks: Record<number, Rank>;
@@ -93,7 +96,9 @@ export function PlayerRankings({
                       <PosBadge pos={p.position} label={ranks[p.id].label} />
                     </td>
                     <td className="max-w-[10rem] py-2 pr-2">
-                      <div className="truncate font-semibold">{p.full_name}</div>
+                      <Link href={`/leagues/${leagueId}/players/${p.id}`} className="block truncate font-semibold hover:underline">
+                        {p.full_name}
+                      </Link>
                       <div className="truncate text-xs text-muted">
                         {p.ufl_team?.abbrev ?? "FA"}
                         <span className="sm:hidden"> · {o ? o.name : "Free agent"}</span>
