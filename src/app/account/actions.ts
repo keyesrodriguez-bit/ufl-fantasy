@@ -25,3 +25,40 @@ export async function changePassword(_p: ActionResult, fd: FormData): Promise<Ac
   if (error) return { error: error.message };
   return { ok: "Password changed. Use the new one next time you sign in." };
 }
+
+// ---------------- Phone notifications (016) ----------------
+
+export async function savePushSubscription(sub: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_push_subscription", {
+    p_endpoint: sub.endpoint,
+    p_p256dh: sub.keys.p256dh,
+    p_auth: sub.keys.auth,
+  });
+  if (error) return { error: error.message };
+  return { ok: "Notifications are on for this device." };
+}
+
+export async function deletePushSubscription(endpoint: string): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_push_subscription", { p_endpoint: endpoint });
+  if (error) return { error: error.message };
+  return { ok: "Notifications are off for this device." };
+}
+
+export async function sendPushTest(): Promise<ActionResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Sign in again, then try." };
+  const { sendTestPush } = await import("@/lib/push");
+  try {
+    const r = await sendTestPush(user.id);
+    if (!r.configured) return { error: "Notifications aren't set up on the server yet (the admin needs to finish setup)." };
+    if (r.sent === 0) return { error: "No device got it. Turn notifications off and on again on this device." };
+    return { ok: `Sent to ${r.sent} device${r.sent === 1 ? "" : "s"}.` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Couldn't send." };
+  }
+}

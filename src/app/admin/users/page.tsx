@@ -9,6 +9,8 @@ import { formatEastern } from "@/lib/time";
 import { AdminNav } from "../admin-nav";
 import { setTempPassword } from "../users-actions";
 import { BackupButton } from "./backup-button";
+import { PushSetup } from "./push-setup";
+import { pushConfigured } from "@/lib/push";
 
 export default function AdminUsersPage() {
   return (
@@ -50,6 +52,8 @@ async function UsersContent() {
   const { data, error } = await supabase.rpc("admin_list_users");
   if (error) throw new Error(`Couldn't load accounts: ${error.message}`);
   const users = (data ?? []) as UserRow[];
+  const { data: pubKey, error: pkErr } = await supabase.rpc("push_public_key");
+  if (pkErr) throw new Error(`Couldn't load notification setup: ${pkErr.message}`);
 
   return (
     <>
@@ -63,6 +67,11 @@ async function UsersContent() {
           change. Keep the file private (it has everyone&apos;s email). It never includes passwords.
         </p>
         <BackupButton />
+      </Card>
+
+      <Card className="mb-5">
+        <H2>Phone notifications</H2>
+        <PushSetup hasKeys={!!pubKey} serverHasKey={pushConfigured()} />
       </Card>
 
       <Card>

@@ -5,11 +5,18 @@
 // the result for the UI.
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sendDuePushesQuietly } from "@/lib/push";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "@/components/action-form";
 
 function str(fd: FormData, key: string) {
   return String(fd.get(key) ?? "").trim();
+}
+
+/** Send any notifications this action made due (trade offers, on the clock…) after the response. */
+function notifyLater() {
+  after(sendDuePushesQuietly);
 }
 
 function friendly(message: string): string {
@@ -77,6 +84,7 @@ export async function startDraft(_p: ActionResult, fd: FormData): Promise<Action
   const { error } = await supabase.rpc("start_draft", { p_league: leagueId });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
+  notifyLater();
   redirect(`/leagues/${leagueId}/draft`);
 }
 
@@ -86,6 +94,7 @@ export async function makePick(leagueId: string, playerId: number): Promise<Acti
   const { error } = await supabase.rpc("make_pick", { p_league: leagueId, p_player: playerId });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
+  notifyLater();
   return null;
 }
 
@@ -157,6 +166,7 @@ export async function runWaiversNow(_p: ActionResult, fd: FormData): Promise<Act
   const { data, error } = await supabase.rpc("process_waivers", { p_league: leagueId });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
+  notifyLater();
   return { ok: `Waivers processed: ${data} claim${data === 1 ? "" : "s"} awarded.` };
 }
 
@@ -196,6 +206,7 @@ export async function proposeTrade(
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
+  notifyLater();
   return { ok: "Offer sent. They'll see it on their Trades page." };
 }
 
@@ -204,6 +215,7 @@ export async function respondTrade(leagueId: string, offerId: number, accept: bo
   const { error } = await supabase.rpc("respond_trade", { p_offer: offerId, p_accept: accept });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
+  notifyLater();
   return {
     ok: accept
       ? "Trade done. Moved players were taken out of upcoming lineups, so both teams should check theirs."
@@ -224,6 +236,7 @@ export async function vetoTrade(leagueId: string, offerId: number): Promise<Acti
   const { error } = await supabase.rpc("veto_trade", { p_offer: offerId });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
+  notifyLater();
   return { ok: "Offer vetoed." };
 }
 

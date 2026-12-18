@@ -510,9 +510,14 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
         <Card>
           <H2
             aside={
-              <Link href={`/leagues/${league.id}/rules`} className="text-sm font-semibold text-brand hover:underline">
-                Rules
-              </Link>
+              <span className="flex gap-3">
+                <Link href="/account#notifications" className="text-sm font-semibold text-brand hover:underline">
+                  Notifications
+                </Link>
+                <Link href={`/leagues/${league.id}/rules`} className="text-sm font-semibold text-brand hover:underline">
+                  Rules
+                </Link>
+              </span>
             }
           >
             League settings
