@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { getLeague } from "@/lib/league";
-import { getCurrentWeek, getSeasonPoints, getWeekBoard, orient, shortKickoff, type LineupRow } from "@/lib/scoreboard";
+import { getCurrentWeek, getWeekBoard, orient, shortKickoff, type LineupRow } from "@/lib/scoreboard";
 import { projectTeam, winProbability } from "@/lib/projection";
+import { getProjections } from "@/lib/model-server";
 import { getTopPerformers } from "@/lib/performers";
 import { TopPerformers } from "@/components/top-performers";
 import { getCoach } from "@/lib/coach-server";
@@ -43,18 +44,18 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
   const week = Number.isInteger(req) && req >= 1 && req <= weeks ? req : cur;
 
   const supabase = await createClient();
-  const [board, { data: st, error: stErr }, season, performers] = await Promise.all([
+  const [board, { data: st, error: stErr }, performers] = await Promise.all([
     getWeekBoard(league, week),
     supabase.rpc("league_standings", { p_league: id }),
-    getSeasonPoints(id),
     getTopPerformers(league, teams.map((t) => t.id), week),
   ]);
-  // Projection = points so far + season PPG for starters still to play (no UFL projection feed exists).
+  // Projection = points so far + the model's projection for starters still to play.
+  const model = board.isFinal ? {} : await getProjections(league, week);
   const project = (rows: LineupRow[]) =>
     projectTeam(
       rows
         .filter((r) => r.player)
-        .map((r) => ({ status: r.status, points: r.points, ppg: season[r.player!.id]?.avg ?? null, hasGame: !!r.kickoff })),
+        .map((r) => ({ status: r.status, points: r.points, proj: model[r.player!.id] ?? null, hasGame: !!r.kickoff })),
     );
   if (stErr) throw new Error(stErr.message);
   const record = new Map(
@@ -205,7 +206,8 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
         <p className="mt-5 flex flex-wrap items-center gap-2 text-xs text-muted">
           <StatusPill tone={status === "live" ? "live" : "muted"}>{status === "live" ? "Provisional" : "Not started"}</StatusPill>
           Scores update as the commissioner enters box scores, and lock in when the week is finalized. Projections = points so far
-          plus each remaining starter&apos;s season points per game; win chance comes from those.
+          plus the model&apos;s projection for each starter still to play (recent games, matchup, betting line, and whether he played
+          last week); win chance comes from those.
         </p>
       )}
 

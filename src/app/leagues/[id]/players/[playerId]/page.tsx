@@ -8,6 +8,7 @@ import { getSeasonPoints, shortKickoff } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
 import { statLine } from "@/lib/stats";
 import { weekContext } from "@/lib/week";
+import { getProjections } from "@/lib/model-server";
 import { LeagueTabs } from "@/components/league-tabs";
 import { BackLink, Card, H2, Loading, Page, PosBadge, StatusPill, btn, fmt } from "@/components/ui";
 
@@ -100,6 +101,9 @@ async function PlayerContent({ params }: Pick<Props, "params">) {
   };
   const next = nextGame(games.data ?? [], team, currentWeek);
   const isTest = player.is_test;
+  // Model projection for his next game (all automatic: box scores, schedule, betting lines).
+  const proj = next ? (await getProjections(league, next.week))[pid] : undefined;
+  const pctChange = (m: number) => `${m >= 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%`;
 
   return (
     <>
@@ -154,6 +158,30 @@ async function PlayerContent({ params }: Pick<Props, "params">) {
           </p>
         ) : (
           <p className="text-sm text-muted">No upcoming game on the schedule.</p>
+        )}
+        {next && proj && proj.opp !== null && (
+          <div className="mt-3 rounded-md border border-line bg-ground px-3 py-2.5">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <div>
+                <span className="font-display text-xs font-bold uppercase tracking-[0.08em] text-muted">Projection </span>
+                <span className="numeral text-xl">{fmt(proj.mean)}</span>
+              </div>
+              <div className="text-sm">
+                <span className="text-muted">Floor </span>
+                <span className="font-semibold">{fmt(proj.floor)}</span>
+                <span className="text-muted"> · Ceiling </span>
+                <span className="font-semibold">{fmt(proj.ceiling)}</span>
+              </div>
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              Floor–ceiling = projection ∓ 2 standard deviations (about 95% of outcomes).
+              {proj.matchup !== 1 && ` Matchup ${pctChange(proj.matchup)}.`}
+              {proj.environment !== 1 && ` Betting line ${pctChange(proj.environment)}.`}
+              {proj.pActive < 1 &&
+                ` ${proj.games === 0 ? "Hasn't played yet" : "Missed his team's last game"}, so he's projected as ${Math.round(proj.pActive * 100)}% likely to play.`}
+              {proj.games < 3 && proj.games > 0 && " Few games so far, so it leans on the UFL average for his position."}
+            </p>
+          </div>
         )}
         {owner && owner.id !== myTeam?.id && myTeam && league.draft_status === "done" && (
           <div className="mt-3">

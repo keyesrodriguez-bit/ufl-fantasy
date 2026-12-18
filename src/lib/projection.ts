@@ -1,20 +1,18 @@
-// Projections and win probability. There's no projection feed for the UFL, so a player's
-// projection is simply his season points per game (0 if his team has no game this week).
+// Team projections and win probability. Each starter who hasn't played yet brings his
+// model projection (mean ± sd from src/lib/model.ts); players already done bring their points.
 // Pure, so it can be unit-tested.
 
 export type ProjStarter = {
   status: "final" | "played" | "upcoming" | "none";
   points: number; // points so far (live) or final
-  ppg: number | null; // season points per game, null if he hasn't played yet
+  /** Model projection for this week, null if none (e.g. not loaded). */
+  proj: { mean: number; sd: number } | null;
   hasGame: boolean;
 };
 
-/** Spread of one player's weekly score around his average (rough, fantasy-typical). */
-const spread = (ppg: number) => Math.max(4, 0.5 * ppg);
-
 /**
- * Projected total = points already scored + PPG for starters who haven't played yet.
- * `sd` is the uncertainty left (0 when every starter has played).
+ * Projected total = points already scored + projected points for starters still to play.
+ * `sd` is the uncertainty left (0 when every starter has played). Team floor/ceiling = ∓2·sd.
  */
 export function projectTeam(starters: ProjStarter[]): { projected: number; sd: number; known: boolean } {
   let projected = 0;
@@ -22,11 +20,10 @@ export function projectTeam(starters: ProjStarter[]): { projected: number; sd: n
   let known = false;
   for (const s of starters) {
     if (s.status === "upcoming") {
-      if (!s.hasGame) continue;
-      const ppg = s.ppg ?? 0;
-      if (s.ppg !== null) known = true;
-      projected += ppg;
-      variance += spread(ppg) ** 2;
+      if (!s.hasGame || !s.proj) continue;
+      known = true;
+      projected += s.proj.mean;
+      variance += s.proj.sd ** 2;
     } else {
       projected += s.points;
       if (s.status !== "none") known = true;

@@ -12,6 +12,7 @@ import { LineupEditor } from "./lineup-editor";
 import { getSeasonPoints } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
 import { rosterAt, type Tx } from "@/lib/coach";
+import { getProjections } from "@/lib/model-server";
 
 type Props = PageProps<"/leagues/[id]/team/[teamId]">;
 
@@ -130,6 +131,11 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   const opponent = teams.find((t) => t.id === opponentId);
 
   const isMine = teamId === myTeam?.id;
+  // Model projections only matter for weeks still to be played.
+  const model = sw?.is_final || league.draft_status !== "done" ? {} : await getProjections(league, week);
+  const proj = Object.fromEntries(
+    players.filter((p) => model[p.id]).map((p) => [p.id, { mean: model[p.id].mean, floor: model[p.id].floor, ceiling: model[p.id].ceiling }]),
+  );
   return (
     <>
       {!isMine && <BackLink href={`/leagues/${id}`}>{league.name}</BackLink>}
@@ -216,6 +222,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           kickoffs={kickoffs}
           weekFinal={!!sw?.is_final}
           weekHasGames={kickoffByUfl.size > 0}
+          proj={proj}
         />
       )}
     </>

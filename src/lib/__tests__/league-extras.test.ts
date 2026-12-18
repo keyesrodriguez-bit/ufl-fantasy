@@ -114,10 +114,10 @@ describe("power rankings and manager stats", () => {
 describe("projections", () => {
   it("adds points scored to PPG for players still to play; no-game starters add nothing", () => {
     const p = projectTeam([
-      { status: "final", points: 12.5, ppg: 10, hasGame: true },
-      { status: "upcoming", points: 0, ppg: 15, hasGame: true },
-      { status: "upcoming", points: 0, ppg: 9, hasGame: false },
-      { status: "none", points: 0, ppg: null, hasGame: false },
+      { status: "final", points: 12.5, proj: { mean: 10, sd: 5 }, hasGame: true },
+      { status: "upcoming", points: 0, proj: { mean: 15, sd: 7.5 }, hasGame: true },
+      { status: "upcoming", points: 0, proj: { mean: 9, sd: 4.5 }, hasGame: false },
+      { status: "none", points: 0, proj: null, hasGame: false },
     ]);
     expect(p.projected).toBe(27.5);
     expect(p.sd).toBeCloseTo(7.5);

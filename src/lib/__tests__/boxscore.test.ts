@@ -107,9 +107,16 @@ describe("extract", () => {
   const { players, dst, notes } = extract(home, away);
 
   it("maps offense stats per player", () => {
-    expect(players["Sam Arm"]).toEqual({ pass_yds: 250, pass_td: 2, pass_int: 1, rush_yds: 30 });
-    expect(players["Rob Runner Jr."]).toEqual({ rush_yds: 90, rush_td: 1, rec: 2, rec_yds: 15, fumbles_lost: 1 });
-    expect(players["Wes Wide"]).toEqual({ rec: 8, rec_yds: 180, rec_td: 2 });
+    const usage = ["pass_cmp", "pass_att", "rush_att", "targets"];
+    const scoring = (o: Partial<Record<string, number>>) => Object.fromEntries(Object.entries(o).filter(([k]) => !usage.includes(k)));
+    expect(scoring(players["Sam Arm"])).toEqual({ pass_yds: 250, pass_td: 2, pass_int: 1, rush_yds: 30 });
+    expect(scoring(players["Rob Runner Jr."])).toEqual({ rush_yds: 90, rush_td: 1, rec: 2, rec_yds: 15, fumbles_lost: 1 });
+    expect(scoring(players["Wes Wide"])).toEqual({ rec: 8, rec_yds: 180, rec_td: 2 });
+  });
+
+  it("captures usage (completions/attempts, carries, targets) for the projection model", () => {
+    expect(players["Sam Arm"]).toMatchObject({ pass_cmp: 20, pass_att: 30, rush_att: 5 });
+    expect(players["Rob Runner Jr."].rush_att).toBeGreaterThan(0);
   });
 
   it("buckets a single made FG by its long and counts misses and PATs", () => {

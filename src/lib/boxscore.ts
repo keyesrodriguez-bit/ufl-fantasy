@@ -117,17 +117,23 @@ export function extract(team: Section[], opp: Section[]): Extracted {
     for (const r of s.rows) {
       const c = (col: string) => cell(s, r.cells, col);
       switch (s.kind) {
-        case "Passing":
+        case "Passing": {
+          const ca = frac(c("C/ATT"));
+          add(r.name, "pass_cmp", ca.made);
+          add(r.name, "pass_att", ca.att);
           add(r.name, "pass_yds", num(c("YDS")));
           add(r.name, "pass_td", num(c("TD")));
           add(r.name, "pass_int", num(c("INT")));
           break;
+        }
         case "Rushing":
+          add(r.name, "rush_att", num(c("CAR")));
           add(r.name, "rush_yds", num(c("YDS")));
           add(r.name, "rush_td", num(c("TD")));
           break;
         case "Receiving":
           add(r.name, "rec", num(c("REC")));
+          add(r.name, "targets", num(c("TGTS")));
           add(r.name, "rec_yds", num(c("YDS")));
           add(r.name, "rec_td", num(c("TD")));
           break;

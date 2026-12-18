@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import { backtest, projectWeek, type ModelGame, type ModelPlayer, type WeekPoints } from "../model";
+
+// 4 UFL teams (1–4). Week w: 1 v 2, 3 v 4 (weeks 1–3); week 4: 1 v 3, 2 v 4; week 5: 1 v 4, 2 v 3.
+const games: ModelGame[] = [
+  ...[1, 2, 3].flatMap((w) => [
+    { week: w, home: 1, away: 2 },
+    { week: w, home: 3, away: 4 },
+  ]),
+  { week: 4, home: 1, away: 3 },
+  { week: 4, home: 2, away: 4 },
+  { week: 5, home: 1, away: 4 },
+  { week: 5, home: 2, away: 3 },
+];
+
+// Each team has one QB (id 10+team) and one WR (id 20+team).
+const players: ModelPlayer[] = [1, 2, 3, 4].flatMap((t) => [
+  { id: 10 + t, position: "QB" as const, uflTeamId: t },
+  { id: 20 + t, position: "WR" as const, uflTeamId: t },
+]);
+
+function line(week: number, id: number, points: number): WeekPoints {
+  return { week, player_id: id, points };
+}
+
+// Weeks 1–3: every QB scores 15, every WR scores 8.
+const steady: WeekPoints[] = [1, 2, 3].flatMap((w) => players.map((p) => line(w, p.id, p.position === "QB" ? 15 : 8)));
+
+describe("projectWeek", () => {
+  it("projects a steady player near his average with a 2σ floor/ceiling", () => {
+    const p = projectWeek({ players, games, points: steady, week: 4 }).get(11)!;
+    expect(p.mean).toBeCloseTo(15, 0);
+    expect(p.opp).toBe(3);
+    expect(p.ceiling).toBeCloseTo(p.mean + 2 * p.sd, 1);
+    expect(p.floor).toBeCloseTo(Math.max(0, p.mean - 2 * p.sd), 1);
+    expect(p.pActive).toBe(1);
+  });
+
+  it("shrinks one huge game toward the position average", () => {
+    const pts = steady.map((x) => (x.player_id === 21 && x.week === 3 ? { ...x, points: 40 } : x));
+    // WR 21: 8, 8, 40 → raw recency-weighted mean ≈ 19.5; should land well below that, above 8.
+    const p = projectWeek({ players, games, points: pts, week: 4 }).get(21)!;
+    expect(p.mean).toBeGreaterThan(9);
+    expect(p.mean).toBeLessThan(19);
+  });
+
+  it("boosts players facing a defense that gives up a lot (and caps it)", () => {
+    // Team 4's defense lets the opposing WR (23) score 30 every week.
+    const pts = steady.map((x) => (x.player_id === 23 ? { ...x, points: 30 } : x));
+    const proj = projectWeek({ players, games, points: pts, week: 4 });
+    // Week 4: WR 22 (team 2) plays team 4 → matchup boost; WR 21 plays team 3 (normal-ish).
+    expect(proj.get(22)!.matchup).toBeGreaterThan(1);
+    expect(proj.get(22)!.matchup).toBeLessThanOrEqual(1.25);
+  });
+
+  it("treats a player who missed his team's last game as probably out", () => {
+    const pts = steady.filter((x) => !(x.player_id === 12 && x.week === 3));
+    const proj = projectWeek({ players, games, points: pts, week: 4 });
+    expect(proj.get(12)!.pActive).toBe(0.35);
+    expect(proj.get(12)!.mean).toBeLessThan(proj.get(11)!.mean / 2);
+  });
+
+  it("gives 0 to a player with no game that week", () => {
+    const proj = projectWeek({ players: [...players, { id: 99, position: "RB", uflTeamId: 9 }], games, points: steady, week: 4 });
+    expect(proj.get(99)).toMatchObject({ mean: 0, sd: 0, opp: null, pActive: 0 });
+  });
+
+  it("uses default UFL priors before any stats exist (week 1)", () => {
+    const p = projectWeek({ players, games, points: [], week: 1 }).get(11)!;
+    expect(p.mean).toBeGreaterThan(5);
+    expect(p.sd).toBeGreaterThan(0);
+  });
+
+  it("uses betting lines: favorites up, the DST facing them down", () => {
+    const withDst: ModelPlayer[] = [...players, { id: 31, position: "DST", uflTeamId: 1 }, { id: 33, position: "DST", uflTeamId: 3 }];
+    const lines = [
+      { week: 4, home: 1, away: 3, spread: -10, total: 50 }, // team 1 implied 30, team 3 implied 20
+      { week: 4, home: 2, away: 4, spread: 0, total: 40 }, // 20 / 20
+    ];
+    const proj = projectWeek({ players: withDst, games, points: steady, week: 4, lines });
+    expect(proj.get(11)!.environment).toBeGreaterThan(1); // team 1 QB
+    expect(proj.get(13)!.environment).toBeLessThan(1); // team 3 QB
+    expect(proj.get(33)!.environment).toBeLessThan(1); // team 3 DST faces a 30-point offense
+    expect(proj.get(31)!.environment).toBeGreaterThan(1); // team 1 DST faces a 20-point offense
+  });
+
+  it("never puts the floor below 0", () => {
+    const pts = steady.map((x) => (x.player_id === 24 ? { ...x, points: x.week === 2 ? 25 : 0 } : x));
+    const p = projectWeek({ players, games, points: pts, week: 4 }).get(24)!;
+    expect(p.floor).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("backtest", () => {
+  it("scores the model against plain PPG on weeks it can re-run", () => {
+    const pts = [...steady, ...players.map((p) => line(4, p.id, p.position === "QB" ? 16 : 7))];
+    const r = backtest({ players, games, points: pts }, [2, 3, 4]);
+    expect(r.n).toBeGreaterThan(0);
+    expect(r.modelMae).not.toBeNull();
+    expect(r.ppgMae).not.toBeNull();
+  });
+});

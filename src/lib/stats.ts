@@ -4,6 +4,8 @@ export const STAT_FIELDS = [
   "fumbles_lost", "conv_2pt", "conv_3pt", "pat_made", "pat_missed", "fg_0_39", "fg_40_49",
   "fg_50_59", "fg_60_plus", "fg_missed", "sacks", "def_int", "fumble_rec", "def_td",
   "safeties", "blocked_kicks", "points_allowed",
+  // Usage (019): no points, used by the projection model.
+  "pass_cmp", "pass_att", "rush_att", "targets",
 ] as const;
 export type StatField = (typeof STAT_FIELDS)[number];
 
@@ -13,11 +15,12 @@ export const STAT_LABEL: Record<StatField, string> = {
   conv_3pt: "3-pt", pat_made: "PAT ✓", pat_missed: "PAT ✗", fg_0_39: "FG 0–39", fg_40_49: "FG 40–49",
   fg_50_59: "FG 50–59", fg_60_plus: "FG 60+", fg_missed: "FG ✗", sacks: "Sacks", def_int: "INT",
   fumble_rec: "Fum rec", def_td: "TD", safeties: "Safety", blocked_kicks: "Blocked", points_allowed: "Pts allowed",
+  pass_cmp: "Cmp", pass_att: "Att", rush_att: "Car", targets: "Tgt",
 };
 
-const SKILL: StatField[] = ["rush_yds", "rush_td", "rec", "rec_yds", "rec_td", "fumbles_lost", "conv_2pt", "conv_3pt"];
+const SKILL: StatField[] = ["rush_att", "rush_yds", "rush_td", "targets", "rec", "rec_yds", "rec_td", "fumbles_lost", "conv_2pt", "conv_3pt"];
 export const FIELDS_BY_POS: Record<string, StatField[]> = {
-  QB: ["pass_yds", "pass_td", "pass_int", "rush_yds", "rush_td", "fumbles_lost", "conv_2pt", "conv_3pt"],
+  QB: ["pass_cmp", "pass_att", "pass_yds", "pass_td", "pass_int", "rush_att", "rush_yds", "rush_td", "fumbles_lost", "conv_2pt", "conv_3pt"],
   RB: SKILL,
   WR: SKILL,
   TE: SKILL,

@@ -41,6 +41,7 @@ export function LineupEditor({
   seasonAvg = {},
   posRanks = {},
   weekHasGames = false,
+  proj = {},
 }: {
   leagueId: string;
   teamId: string;
@@ -60,6 +61,8 @@ export function LineupEditor({
   posRanks?: Record<number, string>;
   /** Does this week have any real UFL games scheduled? (No → don't flag "no game".) */
   weekHasGames?: boolean;
+  /** Model projection for this week (mean and the ±2σ floor/ceiling), open weeks only. */
+  proj?: Record<number, { mean: number; floor: number; ceiling: number }>;
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
@@ -110,8 +113,8 @@ export function LineupEditor({
 
   const hasGame = (id: number) => !weekHasGames || !!kickoffs[id];
   const issues = lineupIssues(slots, players, hasGame, (id) => locked.has(id));
-  // Projection for the "Best lineup" button: season PPG, 0 with no game this week.
-  const projection = (id: number) => (hasGame(id) ? (seasonAvg[id] ?? 0) : -1);
+  // Projection for the "Best lineup" button: the model's mean (season PPG if no model), -1 with no game.
+  const projection = (id: number) => (hasGame(id) ? (proj[id]?.mean ?? seasonAvg[id] ?? 0) : -1);
   const suggested = suggestLineup(slots, players.filter((p) => !former.has(p.id)), projection, (id) => locked.has(id));
   const suggestionDiffers = SLOTS.some((s) => suggested[s] !== slots[s]);
   function applyBest() {
@@ -126,8 +129,10 @@ export function LineupEditor({
 
   const meta = (p: Player) => {
     const m = baseMeta(p);
-    if (seasonAvg[p.id] === undefined) return m;
-    return { ...m, text: `${m.text} · ${seasonAvg[p.id].toFixed(1)}/g${posRanks[p.id] ? ` · ${posRanks[p.id]}` : ""}` };
+    const pr = proj[p.id];
+    const projText = pr && hasGame(p.id) && !locked.has(p.id) ? ` · Proj ${pr.mean.toFixed(1)} (${pr.floor.toFixed(0)}–${pr.ceiling.toFixed(0)})` : "";
+    if (seasonAvg[p.id] === undefined) return { ...m, text: `${m.text}${projText}` };
+    return { ...m, text: `${m.text} · ${seasonAvg[p.id].toFixed(1)}/g${posRanks[p.id] ? ` · ${posRanks[p.id]}` : ""}${projText}` };
   };
   const baseMeta = (p: Player) => {
     const team = p.ufl_team?.abbrev ?? "FA";
