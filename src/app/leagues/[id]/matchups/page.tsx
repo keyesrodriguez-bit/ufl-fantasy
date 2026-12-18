@@ -5,6 +5,7 @@ import { requireProfile } from "@/lib/auth";
 import { getLeague } from "@/lib/league";
 import { getCurrentWeek, getWeekBoard, orient, shortKickoff } from "@/lib/scoreboard";
 import { getCoach } from "@/lib/coach-server";
+import { ShareRecapButton } from "@/components/share-recap";
 import { LeagueTabs } from "@/components/league-tabs";
 import { HeadToHead } from "@/components/head-to-head";
 import { Card, H2, Loading, Page, ScoreBug, StatusPill, UflTicker, WeekStepper, fmt } from "@/components/ui";
@@ -83,6 +84,11 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
       <LeagueTabs leagueId={id} active="matchups" myTeamId={myTeam?.id} drafted={league.draft_status === "done"} />
       <WeekStepper week={week} weeks={weeks} current={cur} hrefFor={(w) => `/leagues/${id}/matchups?week=${w}`} />
       <UflTicker games={board.ticker} />
+      {board.isFinal && sorted.length > 0 && (
+        <div className="mb-4">
+          <ShareRecapButton leagueId={id} week={week} leagueName={league.name} />
+        </div>
+      )}
 
       {sorted.length === 0 && (
         <Card>

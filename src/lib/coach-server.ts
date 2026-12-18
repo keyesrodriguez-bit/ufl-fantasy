@@ -63,6 +63,8 @@ export async function getCoach(league: League, teams: { id: string; name: string
 
   const byWeek: Record<number, Record<string, CoachLine>> = {};
   const startersByWeek: Record<number, Record<string, number[]>> = {};
+  /** Highest-scoring starter each finalized week (ties: lower player id). */
+  const playerOfWeek: Record<number, { teamId: string; playerId: number; name: string; points: number } | null> = {};
   for (const w of finalWeeks) {
     const pts = (id: number) => ptsByWeek.get(w)?.get(id) ?? 0;
     const rosters = rosterAt(current, txs, w);
@@ -76,6 +78,16 @@ export async function getCoach(league: League, teams: { id: string; name: string
       const best = bestLineup(pool, (id) => posOf.get(id), pts);
       byWeek[w][t] = coachLine(starters[t], best.total, pts);
     }
+    let top: (typeof playerOfWeek)[number] = null;
+    for (const t of teamIds) {
+      for (const id of starters[t] ?? []) {
+        const p = pts(id);
+        if (!top || p > top.points || (p === top.points && id < top.playerId)) {
+          top = { teamId: t, playerId: id, name: nameOf.get(id) ?? "?", points: p };
+        }
+      }
+    }
+    playerOfWeek[w] = top;
   }
 
   const season: Record<string, CoachLine> = {};
@@ -107,5 +119,5 @@ export async function getCoach(league: League, teams: { id: string; name: string
     });
   }
 
-  return { finalWeeks, byWeek, season, latest, awards };
+  return { finalWeeks, byWeek, season, latest, awards, playerOfWeek };
 }

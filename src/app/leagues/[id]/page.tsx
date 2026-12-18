@@ -6,6 +6,7 @@ import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, teamOwnerLabel } from "@/lib/league";
 import { getCurrentWeek, getWeekBoard, orient } from "@/lib/scoreboard";
 import { getCoach } from "@/lib/coach-server";
+import { ShareRecapButton } from "@/components/share-recap";
 import { ActionForm } from "@/components/action-form";
 import { LeagueTabs } from "@/components/league-tabs";
 import { Card, H1, H2, Loading, Page, StatusPill, btn, btnDanger, btnGhost, fmt, input } from "@/components/ui";
@@ -227,6 +228,9 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
               week {coach.latest} (best possible lineup: {fmt(coach.byWeek[coach.latest][myTeam.id].optimal)}).
             </p>
           )}
+          <div className="mt-3">
+            <ShareRecapButton leagueId={id} week={coach.latest} leagueName={league.name} />
+          </div>
         </Card>
       )}
 
