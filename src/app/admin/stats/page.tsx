@@ -8,6 +8,7 @@ import { BackLink, Card, H1, H2, Loading, Page, PosBadge, btn, btnGhost } from "
 import { AdminNav, SeasonWeekPicker } from "../admin-nav";
 import { finalizeWeek, saveTeamStats, unfinalizeWeek } from "../stats-actions";
 import { BoxScoreImport } from "./box-score-import";
+import { FoxWeekImport } from "./fox-week-import";
 
 type Props = PageProps<"/admin/stats">;
 
@@ -114,6 +115,8 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
           </div>
         </div>
       </Card>
+
+      <FoxWeekImport key={`fox-${season}-${week}`} season={season} week={week} />
 
       {/* Team picker */}
       <div className="mb-4 flex flex-wrap gap-1">

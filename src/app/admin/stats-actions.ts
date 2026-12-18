@@ -8,6 +8,8 @@ import { getProfile } from "@/lib/auth";
 import { easternLocalToIso } from "@/lib/time";
 import type { ActionResult } from "@/components/action-form";
 import { STAT_FIELDS } from "@/lib/stats";
+import { findFoxGame, foxBoxScoreUrl, foxScoresUrl, foxSideFor, parseFoxBoxScore, parseFoxScores, type FoxGameLink } from "@/lib/foxsports";
+import { importRows, teamPreview, type Pick, type SheetPlayer, type TeamPreview } from "@/lib/fox-import";
 
 
 async function adminOrError(): Promise<string | null> {
@@ -142,4 +144,143 @@ export async function unfinalizeWeek(_p: ActionResult, fd: FormData): Promise<Ac
   if (error) return { error: error.message };
   revalidatePath("/", "layout");
   return { ok: "Week reopened. Re-finalize after fixing stats." };
+}
+
+// ── Fox Sports week import ────────────────────────────────────────────────────────────────────
+// Preview downloads the week's Fox box scores and matches names; nothing is written until
+// saveFoxWeek, which the admin clicks after reviewing. See src/lib/foxsports.ts + fox-import.ts.
+
+export type FoxGamePreview = {
+  gameId: number;
+  label: string; // "CLB @ ORL"
+  url: string | null;
+  final: boolean;
+  homeScore: number | null;
+  awayScore: number | null;
+  problem: string | null;
+  teams: TeamPreview[];
+};
+export type FoxWeekPreview = { error?: string; games: FoxGamePreview[]; sheets: Record<number, SheetPlayer[]> };
+
+const FOX_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml",
+  "Accept-Language": "en-US,en;q=0.9",
+};
+async function foxHtml(url: string): Promise<string> {
+  const res = await fetch(url, { headers: FOX_HEADERS, signal: AbortSignal.timeout(8000), cache: "no-store" });
+  if (!res.ok) throw new Error(`Fox Sports answered ${res.status}`);
+  return res.text();
+}
+
+export async function previewFoxWeek(season: number, week: number): Promise<FoxWeekPreview> {
+  const denied = await adminOrError();
+  if (denied) return { error: denied, games: [], sheets: {} };
+  const supabase = await createClient();
+  const [{ data: games, error: e1 }, { data: teams, error: e2 }] = await Promise.all([
+    supabase.from("ufl_games").select("id, home_team_id, away_team_id").eq("season", season).eq("week", week).order("kickoff_at"),
+    supabase.from("ufl_teams").select("id, name, abbrev").eq("season", season),
+  ]);
+  if (e1 || e2) return { error: (e1 ?? e2)!.message, games: [], sheets: {} };
+  if (!games?.length) return { error: `No games entered for week ${week} yet (Admin → Games).`, games: [], sheets: {} };
+
+  const teamIds = [...new Set(games.flatMap((g) => [g.home_team_id, g.away_team_id]))];
+  const { data: players, error: e3 } = await supabase
+    .from("players")
+    .select("id, full_name, position, ufl_team_id")
+    .eq("season", season)
+    .in("ufl_team_id", teamIds)
+    .neq("status", "released")
+    .order("full_name");
+  if (e3) return { error: e3.message, games: [], sheets: {} };
+  const sheets: Record<number, SheetPlayer[]> = {};
+  for (const p of players ?? []) (sheets[p.ufl_team_id] ??= []).push({ id: p.id, full_name: p.full_name, position: p.position });
+
+  let links: FoxGameLink[];
+  try {
+    links = parseFoxScores(await foxHtml(foxScoresUrl(week)));
+  } catch (e) {
+    return { error: `Couldn't load Fox Sports' week ${week} scores page: ${(e as Error).message}. Use "Paste a box score" instead.`, games: [], sheets };
+  }
+
+  const byId = new Map((teams ?? []).map((t) => [t.id, t]));
+  const out = await Promise.all(
+    games.map(async (g): Promise<FoxGamePreview> => {
+      const home = byId.get(g.home_team_id)!;
+      const away = byId.get(g.away_team_id)!;
+      const base = { gameId: g.id, label: `${away.abbrev} @ ${home.abbrev}`, url: null, final: false, homeScore: null, awayScore: null, teams: [] };
+      const link = findFoxGame(links, home.name, away.name);
+      if (!link) return { ...base, problem: `Not on Fox Sports' week ${week} page.` };
+      const url = foxBoxScoreUrl(link.path);
+      try {
+        const box = parseFoxBoxScore(await foxHtml(url));
+        if (!box.sections.length) return { ...base, url, problem: "Fox's page has no box score yet." };
+        const tp = [home, away].map((t) => teamPreview(box, t, sheets[t.id] ?? []));
+        const score = (t: { name: string }) => box.teams.find((x) => x.nickname === foxSideFor(box, t.name))?.score ?? null;
+        return {
+          ...base,
+          url,
+          final: box.final,
+          homeScore: score(home),
+          awayScore: score(away),
+          problem: tp.some((x) => !x) ? "Couldn't tell which side is which team." : box.final ? null : "Game isn't final on Fox yet.",
+          teams: tp.filter((x): x is TeamPreview => !!x),
+        };
+      } catch (e) {
+        return { ...base, url, problem: `Couldn't load the box score: ${(e as Error).message}` };
+      }
+    }),
+  );
+  return { games: out, sheets };
+}
+
+export type FoxSave = {
+  season: number;
+  week: number;
+  games: { gameId: number; homeScore: number; awayScore: number }[];
+  picks: Pick[];
+  dstPointsAllowed: { playerId: number; pa: number | null }[];
+};
+
+export async function saveFoxWeek(input: FoxSave): Promise<ActionResult> {
+  const denied = await adminOrError();
+  if (denied) return { error: denied };
+  const { season, week } = input;
+  if (!Number.isInteger(season) || !Number.isInteger(week) || week < 1 || week > 10) return { error: "Bad season or week." };
+  const ids = [...new Set([...input.picks.map((p) => p.playerId), ...input.dstPointsAllowed.map((d) => d.playerId)])];
+  if (!ids.length) return { error: "Nothing to save." };
+  for (const p of input.picks)
+    for (const v of Object.values(p.line)) if (!Number.isFinite(Number(v))) return { error: "A stat isn't a number." };
+
+  const supabase = await createClient();
+  const { data: ps, error: e1 } = await supabase.from("players").select("id, position").eq("season", season).in("id", ids);
+  if (e1) return { error: e1.message };
+  const positions = new Map((ps ?? []).map((p) => [p.id, p.position as string]));
+  if (positions.size !== ids.length) return { error: "Some players aren't in this season. Reload and preview again." };
+
+  const groups = importRows(season, week, input.picks, positions, new Map(input.dstPointsAllowed.map((d) => [d.playerId, d.pa])));
+  let saved = 0;
+  for (const rows of Object.values(groups)) {
+    const { error } = await supabase.from("player_week_stats").upsert(rows, { onConflict: "player_id,season,week", defaultToNull: false });
+    if (error) return { error: `${error.message} (saved ${saved} players before this)` };
+    saved += rows.length;
+  }
+  for (const g of input.games) {
+    const { error } = await supabase
+      .from("ufl_games")
+      .update({ home_score: g.homeScore, away_score: g.awayScore, is_final: true })
+      .eq("id", g.gameId)
+      .eq("season", season)
+      .eq("week", week);
+    if (error) return { error: `Stats saved, but a game score failed: ${error.message}` };
+  }
+  revalidatePath("/admin/stats");
+  revalidatePath("/admin/games");
+  revalidatePath("/leagues", "layout");
+  const { data: sw } = await supabase.from("stat_weeks").select("is_final").eq("season", season).eq("week", week).maybeSingle();
+  return {
+    ok: `Saved ${saved} players and ${input.games.length} final score${input.games.length === 1 ? "" : "s"} from Fox Sports.${
+      sw?.is_final ? ` Week ${week} is already final: click Re-finalize to apply them.` : ` Check the sheets, then finalize week ${week}.`
+    }`,
+  };
 }

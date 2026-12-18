@@ -1,0 +1,93 @@
+// Fox Sports week import: turns a parsed Fox box score into a reviewable preview per UFL team,
+// and the admin's reviewed picks into player_week_stats rows. Pure: no fetch, no DB.
+import { extract, matchName, type StatLine } from "./boxscore";
+import { foxSideFor, type FoxBoxScore } from "./foxsports";
+import { FIELDS_BY_POS, type StatField } from "./stats";
+
+/** Never in a box score: the import leaves whatever the admin typed. */
+export const IMPORT_KEEP: StatField[] = ["conv_2pt", "conv_3pt", "safeties", "blocked_kicks"];
+
+export type SheetPlayer = { id: number; full_name: string; position: string };
+export type PreviewLine = { name: string; short: string; playerId: number | null; line: StatLine };
+export type TeamPreview = {
+  teamId: number;
+  abbrev: string;
+  oppScore: number | null;
+  lines: PreviewLine[];
+  dst: { playerId: number | null; line: StatLine };
+  notes: string[];
+};
+
+/** Full name from Fox's player link first, then the printed name ("J. McClendon"). */
+export function matchFox(name: string, short: string | undefined, sheet: SheetPlayer[]): number | null {
+  const skill = sheet.filter((p) => p.position !== "DST");
+  return matchName(name, skill) ?? (short && short !== name ? matchName(short, skill) : null);
+}
+
+export function teamPreview(
+  box: FoxBoxScore,
+  team: { id: number; name: string; abbrev: string },
+  sheet: SheetPlayer[],
+): TeamPreview | null {
+  const side = foxSideFor(box, team.name);
+  if (!side) return null;
+  const mine = box.sections.filter((s) => s.team === side);
+  const opp = box.sections.filter((s) => s.team !== side);
+  const ex = extract(mine, opp);
+  const shortOf = new Map(mine.flatMap((s) => s.rows.map((r) => [r.name, r.short ?? r.name] as const)));
+  const lines = Object.entries(ex.players)
+    .filter(([, l]) => Object.values(l).some((v) => v))
+    .map(([name, line]) => {
+      const short = shortOf.get(name) ?? name;
+      return { name, short, playerId: matchFox(name, short, sheet), line };
+    });
+  const oppScore = box.teams.find((t) => t.nickname !== side)?.score ?? null;
+  return {
+    teamId: team.id,
+    abbrev: team.abbrev,
+    oppScore,
+    lines,
+    dst: { playerId: sheet.find((p) => p.position === "DST")?.id ?? null, line: ex.dst },
+    notes: ex.notes.filter((n) => !/^Not in a box score/.test(n)),
+  };
+}
+
+export type Pick = { playerId: number; line: StatLine };
+
+/**
+ * Reviewed picks → upsert rows, grouped by position so every row in a group has the same columns.
+ * Each player's box-score fields are all written (0 when absent, so a re-import replaces old numbers);
+ * IMPORT_KEEP fields are left out, so the database keeps what the admin typed (default 0 for new rows).
+ * Several picks for one player (a name mapped by hand) are added up. DST gets points allowed.
+ */
+export function importRows(
+  season: number,
+  week: number,
+  picks: Pick[],
+  positions: Map<number, string>,
+  dstPointsAllowed: Map<number, number | null>,
+): Record<string, Record<string, number>[]> {
+  const merged = new Map<number, StatLine>();
+  for (const p of picks) {
+    const m = merged.get(p.playerId) ?? {};
+    for (const [k, v] of Object.entries(p.line)) m[k] = (m[k] ?? 0) + (v ?? 0);
+    merged.set(p.playerId, m);
+  }
+  const out: Record<string, Record<string, number>[]> = {};
+  for (const [pid, line] of merged) {
+    const pos = positions.get(pid);
+    if (!pos) continue;
+    const row: Record<string, number> = { player_id: pid, season, week };
+    for (const f of FIELDS_BY_POS[pos] ?? []) {
+      if (IMPORT_KEEP.includes(f) || f === "points_allowed") continue;
+      const v = Number(line[f] ?? 0);
+      row[f] = f === "sacks" ? v : Math.round(v);
+    }
+    if (pos === "DST") {
+      const pa = dstPointsAllowed.get(pid);
+      if (pa !== undefined && pa !== null) row.points_allowed = pa;
+    }
+    (out[pos + (row.points_allowed === undefined ? "" : ":pa")] ??= []).push(row);
+  }
+  return out;
+}

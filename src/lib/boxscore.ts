@@ -7,7 +7,7 @@ export type Section = {
   team: string;
   kind: string; // Passing, Rushing, Receiving, Fumbles, Defense, Interceptions, Kicking, …
   columns: string[];
-  rows: { name: string; cells: string[] }[];
+  rows: { name: string; short?: string; cells: string[] }[]; // short: the name as printed (Fox: "J. McClendon")
   total?: string[];
 };
 
