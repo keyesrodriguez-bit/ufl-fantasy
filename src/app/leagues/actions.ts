@@ -175,3 +175,62 @@ export async function commishTrade(_p: ActionResult, fd: FormData): Promise<Acti
   revalidatePath(`/leagues/${leagueId}`, "layout");
   return { ok: "Trade done. Moved players were taken out of upcoming lineups, so both teams should check theirs." };
 }
+
+// ---------------- Member trades (015) ----------------
+
+export async function proposeTrade(
+  leagueId: string,
+  fromTeam: string,
+  toTeam: string,
+  give: number[],
+  get: number[],
+  message: string,
+): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("propose_trade", {
+    p_from: fromTeam,
+    p_to: toTeam,
+    p_give: give,
+    p_get: get,
+    p_message: message,
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return { ok: "Offer sent. They'll see it on their Trades page." };
+}
+
+export async function respondTrade(leagueId: string, offerId: number, accept: boolean): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("respond_trade", { p_offer: offerId, p_accept: accept });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return {
+    ok: accept
+      ? "Trade done. Moved players were taken out of upcoming lineups, so both teams should check theirs."
+      : "Offer rejected.",
+  };
+}
+
+export async function cancelTrade(leagueId: string, offerId: number): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_trade", { p_offer: offerId });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return { ok: "Offer withdrawn." };
+}
+
+export async function vetoTrade(leagueId: string, offerId: number): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("veto_trade", { p_offer: offerId });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return { ok: "Offer vetoed." };
+}
+
+export async function setTradeBlock(leagueId: string, teamId: string, playerId: number, on: boolean): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_trade_block", { p_team: teamId, p_player: playerId, p_on: on });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return null;
+}

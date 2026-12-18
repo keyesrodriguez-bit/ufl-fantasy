@@ -132,7 +132,23 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   return (
     <>
       {!isMine && <BackLink href={`/leagues/${id}`}>{league.name}</BackLink>}
-      <H1 sub={teamOwnerLabel(team)}>{team.name}</H1>
+      <H1
+        sub={
+          <>
+            {teamOwnerLabel(team)}
+            {!isMine && myTeam && league.draft_status === "done" && (
+              <>
+                {" · "}
+                <Link href={`/leagues/${id}/trades?to=${teamId}#propose`} className="font-semibold text-brand hover:underline">
+                  Propose a trade
+                </Link>
+              </>
+            )}
+          </>
+        }
+      >
+        {team.name}
+      </H1>
       <LeagueTabs
         leagueId={id}
         active={isMine ? "team" : "overview"}

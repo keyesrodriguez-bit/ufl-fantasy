@@ -155,6 +155,13 @@ async function PlayerContent({ params }: Pick<Props, "params">) {
         ) : (
           <p className="text-sm text-muted">No upcoming game on the schedule.</p>
         )}
+        {owner && owner.id !== myTeam?.id && myTeam && league.draft_status === "done" && (
+          <div className="mt-3">
+            <Link href={`/leagues/${id}/trades?to=${owner.id}&get=${pid}#propose`} className={btn}>
+              Make a trade offer
+            </Link>
+          </div>
+        )}
         {!owner && league.draft_status === "done" && (
           <div className="mt-3">
             <Link href={`/leagues/${id}/players?q=${encodeURIComponent(player.full_name)}`} className={btn}>

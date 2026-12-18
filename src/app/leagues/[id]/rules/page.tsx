@@ -185,8 +185,11 @@ async function RulesContent({ params }: { params: Props["params"] }) {
       <Card className="mb-5">
         <H2>Trades</H2>
         <p className="text-sm">
-          Agree on it in the group chat, then the commissioner enters it in the app. Players whose game has started that
-          week can&apos;t be traded until the week is final.
+          Send an offer from the Trades page (up to 6 players a side). The other team accepts or rejects it; an
+          accepted trade happens right away and the players leave every lineup from this week on. Rosters must stay
+          inside the limits after the trade. Players whose game has started that week can&apos;t be traded until the
+          week is final. You can put players on the trade block so the league knows they&apos;re available. The
+          commissioner can veto an offer before it&apos;s accepted, and can also enter a trade directly.
         </p>
       </Card>
 

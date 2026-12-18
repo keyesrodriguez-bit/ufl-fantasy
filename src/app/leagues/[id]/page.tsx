@@ -120,6 +120,19 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
     );
   }
   const activity = inSeason ? await getActivity(id, 6) : null;
+  // Trade offers waiting on one of the viewer's teams (RLS shows only offers they're part of).
+  let incomingOffers = 0;
+  if (inSeason && mine.length) {
+    const supabase = await createClient();
+    const { count, error } = await supabase
+      .from("trade_offers")
+      .select("id", { count: "exact", head: true })
+      .eq("league_id", id)
+      .eq("status", "pending")
+      .in("to_team_id", mine);
+    if (error) throw new Error(`Couldn't load trade offers: ${error.message}`);
+    incomingOffers = count ?? 0;
+  }
 
   return (
     <>
@@ -145,6 +158,20 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
           weekHasGames={thisWeek.ticker.length > 0}
           isFinal={thisWeek.isFinal}
         />
+      )}
+
+      {incomingOffers > 0 && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card bg-ink px-4 py-3 text-white">
+          <div className="text-sm">
+            <span className="font-display text-[13px] font-bold uppercase tracking-[0.08em] text-win">Trade offer{incomingOffers > 1 ? "s" : ""}</span>
+            <div>
+              You have {incomingOffers} offer{incomingOffers > 1 ? "s" : ""} waiting.
+            </div>
+          </div>
+          <Link href={`/leagues/${league.id}/trades`} className="inline-flex min-h-10 items-center rounded-md bg-white px-3 text-sm font-semibold text-ink">
+            Review
+          </Link>
+        </div>
       )}
 
       {/* Before / during the draft: the one thing to do next. */}
@@ -368,11 +395,16 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
         <Card className="mb-5">
           <H2
             aside={
-              activity.total > activity.events.length ? (
-                <Link href={`/leagues/${league.id}/activity`} className="text-sm font-semibold text-brand hover:underline">
-                  All activity ({activity.total})
+              <span className="flex gap-3">
+                <Link href={`/leagues/${league.id}/trades`} className="text-sm font-semibold text-brand hover:underline">
+                  Trades
                 </Link>
-              ) : undefined
+                {activity.total > activity.events.length && (
+                  <Link href={`/leagues/${league.id}/activity`} className="text-sm font-semibold text-brand hover:underline">
+                    All ({activity.total})
+                  </Link>
+                )}
+              </span>
             }
           >
             League activity
@@ -489,8 +521,11 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
             <div className="mb-4">
               <div className="mb-2 text-sm font-medium">Commissioner tools</div>
               <div className="flex flex-wrap gap-2">
+                <Link href={`/leagues/${league.id}/trades`} className={btnGhost}>
+                  Trades (offers + veto)
+                </Link>
                 <Link href={`/leagues/${league.id}/trade`} className={btnGhost}>
-                  Enter a trade
+                  Enter a trade directly
                 </Link>
                 <Link href={`/leagues/${league.id}/players`} className={btnGhost}>
                   Waivers (run now)
