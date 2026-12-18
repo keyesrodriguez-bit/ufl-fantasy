@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Backups and restore scripts hold everyone's data — never commit them
+*-ufl-fantasy-backup.json
+restore.sql

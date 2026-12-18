@@ -22,6 +22,32 @@ npm run dev
 - `supabase/006-phase3-scoring-waivers-playoffs.sql`: scoring, finalize week, standings, waivers, drops, trades, playoffs
 - `supabase/007-waiver-schedule.sql`: automatic waiver runs Wed/Thu/Fri 9 AM ET (pg_cron)
 - `supabase/004-test-players.sql`: fake test players for the 2026 dry run (`delete from players where is_test;` removes them)
+- `supabase/013-playoff-fixes.sql`: final hosted by the higher seed; stat fixes after the playoffs keep playoff scores
+
+## Tests
+
+`npm test` (unit), `npm run typecheck`, and `DATABASE_URL=postgres://… npm run test:sql` (needs a throwaway
+Postgres + `psql`; refuses Supabase URLs). `test:sql` runs the scoring checks, a full-season playoff simulation
+on every real migration (`scripts/sql-full.mjs` + `supabase/tests/playoffs.sql`), and the backup-restore test.
+CI runs all of it on every push.
+
+## Restoring a backup
+
+Backups come from Admin → Users & backup → **Download backup** (`YYYY-MM-DD-ufl-fantasy-backup.json`).
+`scripts/restore.mjs` empties every table in the backup and refills it in one transaction, then checks row counts.
+**Without `--apply` it only rehearses and rolls back.**
+
+Easiest (no tools to install): make a SQL file and run it in the Supabase SQL editor.
+
+```bash
+node scripts/restore.mjs 2027-03-22-ufl-fantasy-backup.json --sql-out restore.sql          # rehearsal: run it, read the notices
+node scripts/restore.mjs 2027-03-22-ufl-fantasy-backup.json --sql-out restore.sql --apply  # the real thing
+```
+
+With `psql` and the database connection string: `DATABASE_URL=… node scripts/restore.mjs <file> --allow-supabase`
+(rehearsal), then add `--apply`. Restoring into a **new** Supabase project: run every migration first, add
+`--recreate-accounts` (accounts come back without passwords), then set temporary passwords in Admin → Users.
+Never commit backup files.
 
 ## Status
 
