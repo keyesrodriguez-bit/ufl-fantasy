@@ -108,6 +108,12 @@ export async function saveTeamStats(_p: ActionResult, fd: FormData): Promise<Act
   if (error) return { error: error.message };
   revalidatePath("/admin/stats");
   revalidatePath("/leagues", "layout");
+  const { data: sw } = await supabase.from("stat_weeks").select("is_final").eq("season", season).eq("week", week).maybeSingle();
+  if (sw?.is_final) {
+    return {
+      ok: `Saved stats for ${rows.length} players. Week ${week} is already final: click Finalize again to apply these to scores, standings and playoffs.`,
+    };
+  }
   return { ok: `Saved stats for ${rows.length} players. Fantasy scores update right away (provisional until you finalize the week).` };
 }
 

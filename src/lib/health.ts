@@ -2,7 +2,14 @@
 export type Health = {
   db_time: string;
   waiver_job: { schedule: string; active: boolean } | null;
-  last_waiver_run: { status: string; started: string; ended: string | null; message: string } | null;
+  last_waiver_run: {
+    status: string;
+    started: string;
+    ended: string | null;
+    message: string;
+    /** Claims that run processed, all leagues (014). */
+    claims?: { won: number; lost: number; invalid: number } | null;
+  } | null;
 };
 
 /** Problems with the waiver cron. `expectRunWithinHours` = also require a successful run that recently. */

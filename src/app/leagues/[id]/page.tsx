@@ -106,7 +106,10 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
               <div className="text-sm font-medium text-muted">Invite code</div>
               <div className="font-mono text-3xl font-bold tracking-[0.3em] text-ink">{league.invite_code}</div>
               <p className="mt-1 text-sm text-muted">
-                Friends sign up, tap <span className="font-semibold text-ink">Join with a code</span>, and enter this.
+                Friends sign up, tap <span className="font-semibold text-ink">Join with a code</span>, and enter this.{" "}
+                <Link href={`/leagues/${league.id}/rules`} className="font-semibold text-brand hover:underline">
+                  Read the rules
+                </Link>
               </p>
             </div>
             {isCommish && (
@@ -239,23 +242,35 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
         <Card className="mb-5">
           <H2>Playoffs</H2>
           <div className="space-y-2">
-            {playoffs.map((m, i) => (
-              <div key={i} className="rounded-card border border-line-soft p-3 text-sm">
-                <div className="mb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-muted">
-                  Week {m.week} · {teams.length >= 6 ? (m.week === 9 ? "Semifinal" : "Championship") : "Championship (weeks 9 + 10 combined)"}
+            {playoffs.map((m, i) => {
+              // Single-game rounds (6+ teams): mark the winner once the week is final. Ties go to the higher seed.
+              const decided = teams.length >= 6 && finalWeeks.has(m.week) && m.home_points !== null && m.away_points !== null;
+              const homeWon = decided && Number(m.home_points) >= Number(m.away_points);
+              const awayWon = decided && !homeWon;
+              const row = (won: boolean) => (won ? "font-semibold" : decided ? "text-muted" : "");
+              const pts = (won: boolean) => `numeral text-base ${won ? "text-brand" : ""}`;
+              return (
+                <div key={i} className="rounded-card border border-line-soft p-3 text-sm">
+                  <div className="mb-1 font-display text-xs font-bold uppercase tracking-[0.08em] text-muted">
+                    Week {m.week} · {teams.length >= 6 ? (m.week === 9 ? "Semifinal" : "Championship") : "Championship (weeks 9 + 10 combined)"}
+                  </div>
+                  <div className={`flex justify-between ${row(awayWon)}`}>
+                    <span>
+                      {teamName(m.away_team_id)}
+                      {awayWon && <span className="ml-1.5 text-xs font-bold text-brand">W</span>}
+                    </span>
+                    <span className={pts(awayWon)}>{m.away_points !== null ? Number(m.away_points).toFixed(2) : "–"}</span>
+                  </div>
+                  <div className={`flex justify-between ${row(homeWon)}`}>
+                    <span>
+                      {teamName(m.home_team_id)} <span className="text-xs font-normal text-muted">(higher seed)</span>
+                      {homeWon && <span className="ml-1.5 text-xs font-bold text-brand">W</span>}
+                    </span>
+                    <span className={pts(homeWon)}>{m.home_points !== null ? Number(m.home_points).toFixed(2) : "–"}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span>{teamName(m.away_team_id)}</span>
-                  <span className="numeral text-base">{m.away_points !== null ? Number(m.away_points).toFixed(2) : "–"}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>
-                    {teamName(m.home_team_id)} <span className="text-xs text-muted">(higher seed)</span>
-                  </span>
-                  <span className="numeral text-base">{m.home_points !== null ? Number(m.home_points).toFixed(2) : "–"}</span>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}
@@ -385,7 +400,15 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
       {/* Settings: commissioner tools + your team name */}
       {((isCommish && inSeason) || myTeam) && (
         <Card>
-          <H2>League settings</H2>
+          <H2
+            aside={
+              <Link href={`/leagues/${league.id}/rules`} className="text-sm font-semibold text-brand hover:underline">
+                Rules
+              </Link>
+            }
+          >
+            League settings
+          </H2>
           {isCommish && inSeason && (
             <div className="mb-4">
               <div className="mb-2 text-sm font-medium">Commissioner tools</div>

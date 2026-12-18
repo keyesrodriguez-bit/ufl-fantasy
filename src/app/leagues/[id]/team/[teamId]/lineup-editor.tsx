@@ -244,6 +244,11 @@ export function LineupEditor({
             Empty slot{empty.length > 1 ? "s" : ""}: {empty.map((s) => SLOT_LABEL[s]).join(", ")}. Empty slots score 0.
           </p>
         )}
+        {weekFinal && (
+          <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted sm:px-5">
+            Week {week} is final: this is the lineup that scored, and it can&apos;t change.
+          </p>
+        )}
         {canEdit && (
           <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted sm:px-5">
             Tap a starter to swap. Saving applies to week {week} and every week after it. Players lock at their game&apos;s kickoff.

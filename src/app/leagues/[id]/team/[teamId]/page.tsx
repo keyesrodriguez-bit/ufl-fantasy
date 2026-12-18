@@ -181,7 +181,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           players={players}
           initialSlots={slots}
           lockedIds={lockedIds}
-          canEdit={canEdit}
+          canEdit={canEdit && !sw?.is_final}
           points={points}
           formerIds={formerIds}
           seasonAvg={Object.fromEntries(Object.entries(seasonPts).map(([k, v]) => [k, v.avg]))}

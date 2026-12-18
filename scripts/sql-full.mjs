@@ -25,6 +25,7 @@ export const MIGRATIONS = [
   "supabase/011-ops-and-accounts.sql",
   "supabase/012-claim-roster-rules.sql",
   "supabase/013-playoff-fixes.sql",
+  "supabase/014-final-week-lineups-and-health.sql",
 ];
 
 export function guardUrl(url) {
