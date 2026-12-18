@@ -121,6 +121,9 @@ export async function getWeekBoard(league: League, week: number) {
     return {
       id: g.id,
       final,
+      home: h,
+      away: a,
+      kickoff_at: g.kickoff_at as string,
       tag: final ? "Final" : new Date(g.kickoff_at).getTime() <= now ? "In play" : shortKickoff(g.kickoff_at),
       text: final ? `${a} ${g.away_score} · ${h} ${g.home_score}` : `${a} @ ${h}`,
     };

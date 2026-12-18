@@ -11,6 +11,7 @@
 //      average, itself shrunk (few games = small adjustment), clamped to ±25%.
 //   4. Game environment (optional): team's implied points from the betting line vs. the
 //      league average team score, clamped to ±20%. DSTs use the opponent's (inverted).
+//   4b. Weather (optional, v1.1): wind/rain/snow multipliers per position from weather.ts.
 //   5. Availability from box scores: no injury feed exists, so a player who missed his
 //      team's latest game(s) is projected as probably out.
 //   6. Spread: his own weekly variation shrunk toward his position's, mixed with the
@@ -22,6 +23,8 @@ export type ModelGame = { week: number; home: number; away: number };
 export type WeekPoints = { week: number; player_id: number; points: number };
 /** Sportsbook line for one game: home spread (negative = home favored) and total. */
 export type GameLine = { week: number; home: number; away: number; spread: number; total: number };
+/** Game-day weather multipliers per position (see weather.ts) and a short conditions label. */
+export type GameWeatherInput = { week: number; home: number; away: number; factor: Record<Pos, number>; label: string | null };
 
 export type Projection = {
   mean: number;
@@ -35,6 +38,9 @@ export type Projection = {
   /** Multipliers applied, for the player card. */
   matchup: number;
   environment: number;
+  weather: number;
+  /** Game-day conditions text ("61° · 16 mph wind", "Dome"), null = no forecast. */
+  conditions: string | null;
   games: number;
 };
 
@@ -70,6 +76,7 @@ export function projectWeek(input: {
   points: WeekPoints[];
   week: number;
   lines?: GameLine[];
+  weather?: GameWeatherInput[];
 }): Map<number, Projection> {
   const { players, games, week } = input;
   const past = input.points.filter((p) => p.week < week);
@@ -170,6 +177,13 @@ export function projectWeek(input: {
     return t ? clamp(t / avgImplied, 0.8, 1.2) : 1;
   };
 
+  // ---- Game-day weather (optional): same multiplier for both teams in a game ----
+  const wx = new Map<string, GameWeatherInput>(); // `${week}:${team}`
+  for (const w of input.weather ?? []) {
+    wx.set(`${w.week}:${w.home}`, w);
+    wx.set(`${w.week}:${w.away}`, w);
+  }
+
   // ---- Per player ----
   const out = new Map<number, Projection>();
   for (const pl of players) {
@@ -178,7 +192,7 @@ export function projectWeek(input: {
     const opp = t != null ? (oppOf.get(`${week}:${t}`) ?? null) : null;
     const hist = perPlayer.get(pl.id) ?? [];
     if (t == null || opp == null) {
-      out.set(pl.id, { mean: 0, sd: 0, floor: 0, ceiling: 0, pActive: 0, opp: null, matchup: 1, environment: 1, games: hist.length });
+      out.set(pl.id, { mean: 0, sd: 0, floor: 0, ceiling: 0, pActive: 0, opp: null, matchup: 1, environment: 1, weather: 1, conditions: null, games: hist.length });
       continue;
     }
     const b = base[pos];
@@ -221,7 +235,9 @@ export function projectWeek(input: {
 
     const matchup = dvp(opp, pos);
     const environment = env(t, opp, pos);
-    const m = matchup * environment;
+    const w = wx.get(`${week}:${t}`);
+    const weather = w?.factor[pos] ?? 1;
+    const m = matchup * environment * weather;
     const muAdj = mu * m;
     const sdAdj = Math.sqrt(sd2) * m;
     // Mixture: plays with chance p (score ~ muAdj ± sdAdj), else 0.
@@ -237,6 +253,8 @@ export function projectWeek(input: {
       opp,
       matchup: r2(matchup),
       environment: r2(environment),
+      weather: r2(weather),
+      conditions: w?.label ?? null,
       games: hist.length,
     });
   }

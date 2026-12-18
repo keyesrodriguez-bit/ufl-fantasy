@@ -6,6 +6,8 @@ import { ActionForm } from "@/components/action-form";
 import { BackLink, Card, H1, H2, Loading, Page, btn, btnDanger, btnGhost, input, label } from "@/components/ui";
 import { AdminNav, SeasonWeekPicker } from "../admin-nav";
 import { addGame, deleteGame, saveGameScore } from "../stats-actions";
+import { getGameWeather } from "@/lib/weather-server";
+import { weatherFactor, weatherLabel } from "@/lib/weather";
 
 type Props = PageProps<"/admin/games">;
 
@@ -43,6 +45,20 @@ async function GamesContent({ searchParams }: { searchParams: Props["searchParam
     .eq("week", week)
     .order("kickoff_at");
   if (e2) throw new Error(e2.message);
+  const wx = await getGameWeather(
+    (games ?? []).map((g) => ({ id: g.id, kickoff_at: g.kickoff_at, home: abbr.get(g.home_team_id) ?? "", away: abbr.get(g.away_team_id) ?? "", is_final: g.is_final })),
+  );
+  const effect = (id: number) => {
+    const f = weatherFactor(wx[id] ?? null);
+    const pct = (m: number) => `${m >= 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%`;
+    const parts = [
+      f.QB !== 1 && `QB/WR/TE ${pct(f.QB)}`,
+      f.K !== 1 && `K ${pct(f.K)}`,
+      f.RB !== 1 && `RB ${pct(f.RB)}`,
+      f.DST !== 1 && `DST ${pct(f.DST)}`,
+    ].filter(Boolean);
+    return parts.length ? parts.join(", ") : "no projection change";
+  };
 
   return (
     <>
@@ -63,6 +79,11 @@ async function GamesContent({ searchParams }: { searchParams: Props["searchParam
                     {g.is_final && <span className="ml-2 rounded bg-ground px-1.5 py-0.5 text-xs text-muted">Final</span>}
                   </div>
                   <div className="text-xs text-muted">{formatEastern(g.kickoff_at)}</div>
+                  {!g.is_final && (
+                    <div className="text-xs text-muted">
+                      {wx[g.id] ? `Weather: ${weatherLabel(wx[g.id])} (${effect(g.id)})` : "Weather: no forecast (more than ~15 days out, or unavailable)"}
+                    </div>
+                  )}
                 </div>
                 <ActionForm action={deleteGame} submitLabel="Delete" pendingLabel="…" buttonClassName={btnDanger} className="" confirmText={`Delete ${abbr.get(g.away_team_id)} at ${abbr.get(g.home_team_id)}? Its kickoff and final score are removed.`}>
                   <input type="hidden" name="game_id" value={g.id} />

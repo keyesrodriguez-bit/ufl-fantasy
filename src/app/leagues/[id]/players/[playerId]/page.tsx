@@ -177,6 +177,7 @@ async function PlayerContent({ params }: Pick<Props, "params">) {
               Floor–ceiling = projection ∓ 2 standard deviations (about 95% of outcomes).
               {proj.matchup !== 1 && ` Matchup ${pctChange(proj.matchup)}.`}
               {proj.environment !== 1 && ` Betting line ${pctChange(proj.environment)}.`}
+              {proj.conditions && ` Forecast: ${proj.conditions}${proj.weather !== 1 ? ` (${pctChange(proj.weather)})` : ""}.`}
               {proj.pActive < 1 &&
                 ` ${proj.games === 0 ? "Hasn't played yet" : "Missed his team's last game"}, so he's projected as ${Math.round(proj.pActive * 100)}% likely to play.`}
               {proj.games < 3 && proj.games > 0 && " Few games so far, so it leans on the UFL average for his position."}

@@ -84,6 +84,18 @@ describe("projectWeek", () => {
     expect(proj.get(31)!.environment).toBeGreaterThan(1); // team 1 DST faces a 20-point offense
   });
 
+  it("applies game-day weather to both teams in the game only", () => {
+    const factor = { QB: 0.92, WR: 0.92, TE: 0.92, K: 0.85, RB: 1.02, DST: 1.04 };
+    const base = projectWeek({ players, games, points: steady, week: 4 });
+    const proj = projectWeek({ players, games, points: steady, week: 4, weather: [{ week: 4, home: 1, away: 3, factor, label: "60° · 20 mph wind" }] });
+    expect(proj.get(11)!.weather).toBe(0.92);
+    expect(proj.get(13)!.weather).toBe(0.92); // the away team in the same game
+    expect(proj.get(11)!.mean).toBeCloseTo(base.get(11)!.mean * 0.92, 1);
+    expect(proj.get(11)!.conditions).toBe("60° · 20 mph wind");
+    expect(proj.get(12)!.weather).toBe(1); // other game
+    expect(proj.get(12)!.conditions).toBeNull();
+  });
+
   it("never puts the floor below 0", () => {
     const pts = steady.map((x) => (x.player_id === 24 ? { ...x, points: x.week === 2 ? 25 : 0 } : x));
     const p = projectWeek({ players, games, points: pts, week: 4 }).get(24)!;

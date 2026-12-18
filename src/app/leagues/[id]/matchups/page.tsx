@@ -6,6 +6,8 @@ import { getLeague } from "@/lib/league";
 import { getCurrentWeek, getWeekBoard, orient, shortKickoff, type LineupRow } from "@/lib/scoreboard";
 import { projectTeam, winProbability } from "@/lib/projection";
 import { getProjections } from "@/lib/model-server";
+import { getGameWeather } from "@/lib/weather-server";
+import { weatherLabel } from "@/lib/weather";
 import { getTopPerformers } from "@/lib/performers";
 import { TopPerformers } from "@/components/top-performers";
 import { getCoach } from "@/lib/coach-server";
@@ -51,6 +53,10 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
   ]);
   // Projection = points so far + the model's projection for starters still to play.
   const model = board.isFinal ? {} : await getProjections(league, week);
+  // Game-day conditions for the ticker (games within the 16-day forecast range).
+  const wx = board.isFinal
+    ? {}
+    : await getGameWeather(board.ticker.map((t) => ({ id: t.id, kickoff_at: t.kickoff_at, home: t.home, away: t.away, is_final: t.final })));
   const project = (rows: LineupRow[]) =>
     projectTeam(
       rows
@@ -146,7 +152,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
     <>
       <LeagueTabs leagueId={id} active="matchups" myTeamId={myTeam?.id} drafted={league.draft_status === "done"} />
       <WeekStepper week={week} weeks={weeks} current={cur} hrefFor={(w) => `/leagues/${id}/matchups?week=${w}`} />
-      <UflTicker games={board.ticker} />
+      <UflTicker games={board.ticker.map((t) => ({ ...t, weather: weatherLabel(wx[t.id] ?? null) }))} />
       {myTeam && week === cur && (
         <LineupAlert leagueId={id} teamId={myTeam.id} week={week} rows={board.lineup(myTeam.id)} weekHasGames={board.ticker.length > 0} isFinal={board.isFinal} />
       )}
@@ -206,8 +212,8 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
         <p className="mt-5 flex flex-wrap items-center gap-2 text-xs text-muted">
           <StatusPill tone={status === "live" ? "live" : "muted"}>{status === "live" ? "Provisional" : "Not started"}</StatusPill>
           Scores update as the commissioner enters box scores, and lock in when the week is finalized. Projections = points so far
-          plus the model&apos;s projection for each starter still to play (recent games, matchup, betting line, and whether he played
-          last week); win chance comes from those.
+          plus the model&apos;s projection for each starter still to play (recent games, matchup, betting line, game-day
+          wind and rain, and whether he played last week); win chance comes from those.
         </p>
       )}
 

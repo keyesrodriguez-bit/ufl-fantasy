@@ -198,7 +198,7 @@ export function ScoreBug({
 }
 
 /** Real UFL results / kickoffs for the week, as a broadcast ticker strip. */
-export function UflTicker({ games }: { games: { id: number; text: string; tag: string; final: boolean }[] }) {
+export function UflTicker({ games }: { games: { id: number; text: string; tag: string; final: boolean; weather?: string | null }[] }) {
   if (games.length === 0) return null;
   return (
     <div className="mb-4 overflow-x-auto rounded-card border border-line bg-surface" aria-label="UFL scores this week">
@@ -207,6 +207,7 @@ export function UflTicker({ games }: { games: { id: number; text: string; tag: s
           <li key={g.id} className="flex items-center gap-1.5">
             <span className={`font-display text-[13px] font-bold uppercase tracking-[0.06em] ${g.final ? "text-brand" : "text-muted"}`}>{g.tag}</span>
             <span className="text-ink">{g.text}</span>
+            {g.weather && <span className="font-medium text-muted">· {g.weather}</span>}
           </li>
         ))}
       </ul>
