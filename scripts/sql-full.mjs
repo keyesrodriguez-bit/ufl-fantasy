@@ -29,6 +29,7 @@ export const MIGRATIONS = [
   "supabase/015-member-trades.sql",
   "supabase/016-push-notifications.sql",
   "supabase/017-push-keys-fix.sql",
+  "supabase/018-late-draft-scores.sql",
 ];
 
 export function guardUrl(url) {

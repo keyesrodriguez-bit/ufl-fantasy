@@ -21,15 +21,15 @@ do $$ declare v uuid := gen_random_uuid(); begin
 end $$;
 
 -- League with n teams named T1..Tn (draft slots 1..n). Team i owns the i-th QB.
-create function t.league(p_season int, p_n int) returns uuid language plpgsql as $$
+create function t.league(p_season int, p_n int, p_tag text default '') returns uuid language plpgsql as $$
 declare v_league uuid := gen_random_uuid(); v_team uuid; v_user uuid; v_player int; i int; w int;
 begin
   insert into leagues (id, name, season, commissioner_id, invite_code, max_teams, settings, scoring)
-  values (v_league, 'Sim ' || p_season, p_season, auth.uid(), 'SIM' || p_season, greatest(p_n, 4),
+  values (v_league, 'Sim ' || p_season, p_season, auth.uid(), 'SIM' || p_season || p_tag, greatest(p_n, 4),
           default_settings(), default_scoring());
   for i in 1..p_n loop
     v_user := gen_random_uuid();
-    insert into auth.users (id, email) values (v_user, format('t%s-%s@test.local', i, p_season));
+    insert into auth.users (id, email) values (v_user, format('t%s-%s%s@test.local', i, p_season, p_tag));
     insert into fantasy_teams (league_id, owner_id, name, draft_slot)
     values (v_league, v_user, 'T' || i, i) returning id into v_team;
     select id into v_player from players where position = 'QB' order by id offset i - 1 limit 1;
@@ -213,6 +213,28 @@ begin
   perform t.eq(t.bracket(l7, 9), 'T7 v T4 (-–-) | T6 v T5 (-–-)', 'D: 7 teams -> top 4 semis');
   -- Every regular-season game got a score.
   perform t.eq((select count(*) from matchups where league_id in (l4, l7) and not is_playoff and home_points is null)::int, 0, 'D: all games scored');
+end $$;
+
+-- ===========================================================================
+-- Scenario E (018): a league that finishes its draft AFTER week 1 is final
+-- still gets week 1 scored, so its standings count it (bug seen in "Tesy 2").
+-- ===========================================================================
+do $$
+declare early uuid := t.league(2088, 4); late uuid; i int;
+begin
+  for i in 1..4 loop perform t.pts(early, 'T' || i, 1, 10 * i); end loop;
+  perform finalize_week(2088, 1);
+  -- Drafted after the fact: same QBs, so the same week-1 scores.
+  late := t.league(2088, 4, 'L');
+  perform t.eq((select count(*) from matchups where league_id = late and week = 1 and home_points is null)::int, 0, 'E: late league week 1 scored');
+  perform t.eq(t.standings(late), t.standings(early), 'E: late league standings match');
+  perform t.eq((select sum(wins) from league_standings(late))::int, 2, 'E: two wins counted');
+  -- Backfill path: wipe the stored scores, catch up again.
+  update matchups set home_points = null, away_points = null where league_id = late and week = 1;
+  perform t.eq(catch_up_final_weeks(late), 2, 'E: catch-up scores 2 games');
+  perform t.eq(t.standings(late), t.standings(early), 'E: standings restored');
+  -- Nothing to do the second time.
+  perform t.eq(catch_up_final_weeks(late), 0, 'E: catch-up is a no-op when scored');
 end $$;
 
 drop schema t cascade;

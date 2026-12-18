@@ -6,6 +6,7 @@ import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, PLAYER_SELECT, teamOwnerLabel, type Player } from "@/lib/league";
 import { BackLink, Card, H1, Loading, Page, WeekStepper } from "@/components/ui";
 import { LeagueTabs } from "@/components/league-tabs";
+import { TeamSwitcher } from "@/components/team-switcher";
 import { weekContext } from "@/lib/week";
 import { LineupEditor } from "./lineup-editor";
 import { getSeasonPoints } from "@/lib/scoreboard";
@@ -54,7 +55,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
     supabase.from("lineups").select("slot, player_id").eq("fantasy_team_id", teamId).eq("week", week),
     supabase
       .from("matchups")
-      .select("home_team_id, away_team_id, is_playoff")
+      .select("id, home_team_id, away_team_id, is_playoff")
       .eq("league_id", id)
       .eq("week", week)
       .or(`home_team_id.eq.${teamId},away_team_id.eq.${teamId}`)
@@ -151,10 +152,20 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
       </H1>
       <LeagueTabs
         leagueId={id}
-        active={isMine ? "team" : "overview"}
+        active="team"
         myTeamId={myTeam?.id}
         drafted={league.draft_status === "done"}
       />
+
+      {teams.length > 1 && (
+        <TeamSwitcher
+          leagueId={id}
+          teamId={teamId}
+          week={week}
+          myTeamId={myTeam?.id}
+          teams={teams.map((t) => ({ id: t.id, name: t.name, owner: teamOwnerLabel(t) }))}
+        />
+      )}
 
       <WeekStepper
         week={week}
@@ -178,7 +189,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           )}
         </span>
         {opponent && (
-          <Link href={`/leagues/${id}/matchups?week=${week}`} className="shrink-0 font-semibold text-brand hover:underline">
+          <Link href={`/leagues/${id}/matchups?week=${week}${matchup ? `&m=${matchup.id}` : ""}`} className="shrink-0 font-semibold text-brand hover:underline">
             Head to head
           </Link>
         )}

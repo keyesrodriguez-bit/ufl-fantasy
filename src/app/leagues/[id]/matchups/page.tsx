@@ -12,6 +12,8 @@ import { ShareRecapButton } from "@/components/share-recap";
 import { LineupAlert } from "@/components/lineup-alert";
 import { LeagueTabs } from "@/components/league-tabs";
 import { HeadToHead } from "@/components/head-to-head";
+import { MatchupSwitcher } from "@/components/matchup-switcher";
+import Link from "next/link";
 import { Card, H2, Loading, Page, ScoreBug, StatusPill, UflTicker, WeekStepper, fmt } from "@/components/ui";
 
 type Props = PageProps<"/leagues/[id]/matchups">;
@@ -91,6 +93,53 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
       Number(b.home_team_id === myTeam?.id || b.away_team_id === myTeam?.id) -
       Number(a.home_team_id === myTeam?.id || a.away_team_id === myTeam?.id),
   );
+  const isMine = (m: (typeof sorted)[number]) => m.home_team_id === myTeam?.id || m.away_team_id === myTeam?.id;
+  // The game shown in full: ?m= if it's this week's, else yours, else the first.
+  const focus = sorted.find((m) => String(m.id) === sp.m) ?? sorted[0];
+  const hrefFor = Object.fromEntries(sorted.map((m) => [String(m.id), `/leagues/${id}/matchups?week=${week}&m=${m.id}`]));
+  const chips = sorted.map((m) => {
+    const o = orient(m, myTeam?.id);
+    return { id: String(m.id), label: `${teamName(o.leftId)} v ${teamName(o.rightId)}`, mine: isMine(m) };
+  });
+
+  const scoreBug = (m: (typeof sorted)[number], compact: boolean) => {
+    const mine = isMine(m);
+    const o = orient(m, myTeam?.id);
+    const lead = o.leftPts - o.rightPts;
+    const next = board.nextKickoff([o.leftId, o.rightId]);
+    const lp = project(board.lineup(o.leftId));
+    const rp = project(board.lineup(o.rightId));
+    const showProj = !board.isFinal && (lp.known || rp.known) && board.ticker.length > 0;
+    const winPct = showProj ? winProbability(lp, rp) : undefined;
+    return (
+      <ScoreBug
+        status={status}
+        label={`Week ${week} · ${stageLabel(m.is_playoff)}`}
+        compact={compact}
+        left={{ name: teamName(o.leftId), sub: `${mine ? "You · " : ""}${record.get(o.leftId) ?? ""}`, points: o.leftPts, highlight: mine && lead > 0, proj: showProj ? lp.projected : undefined }}
+        right={{ name: teamName(o.rightId), sub: record.get(o.rightId) ?? "", points: o.rightPts, proj: showProj ? rp.projected : undefined }}
+        winPct={winPct}
+        stats={
+          board.isFinal
+            ? [
+                {
+                  label: "Result",
+                  value: mine
+                    ? lead > 0 ? "Won" : lead < 0 ? "Lost" : "Tied"
+                    : lead === 0 ? "Tied" : `${teamName(lead > 0 ? o.leftId : o.rightId)} won`,
+                  accent: mine && lead > 0,
+                },
+                { label: "Margin", value: fmt(Math.abs(lead)) },
+              ]
+            : [
+                { label: mine ? "Lead" : "Margin", value: `${lead >= 0 ? "+" : ""}${fmt(lead)}`, accent: mine && lead > 0 },
+                { label: "Left to play", value: `${board.leftToPlay(o.leftId)} vs ${board.leftToPlay(o.rightId)}` },
+                { label: "Next kickoff", value: next ? shortKickoff(next).replace(/:00/, "") : "—" },
+              ]
+        }
+      />
+    );
+  };
 
   return (
     <>
@@ -116,74 +165,41 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
         </Card>
       )}
 
-      <div className="space-y-6">
-        {sorted.map((m, i) => {
-          const mine = m.home_team_id === myTeam?.id || m.away_team_id === myTeam?.id;
-          const o = orient(m, myTeam?.id);
-          const lead = o.leftPts - o.rightPts;
-          const next = board.nextKickoff([o.leftId, o.rightId]);
-          const leftLine = board.lineup(o.leftId);
-          const rightLine = board.lineup(o.rightId);
-          const lp = project(leftLine);
-          const rp = project(rightLine);
-          const showProj = !board.isFinal && (lp.known || rp.known) && board.ticker.length > 0;
-          const winPct = showProj ? winProbability(lp, rp) : undefined;
-          const bug = (
-            <ScoreBug
-              status={status}
-              label={`Week ${week} · ${stageLabel(m.is_playoff)}`}
-              compact={!mine}
-              left={{ name: teamName(o.leftId), sub: `${mine ? "You · " : ""}${record.get(o.leftId) ?? ""}`, points: o.leftPts, highlight: mine && lead > 0, proj: showProj ? lp.projected : undefined }}
-              right={{ name: teamName(o.rightId), sub: record.get(o.rightId) ?? "", points: o.rightPts, proj: showProj ? rp.projected : undefined }}
-              winPct={winPct}
-              stats={
-                board.isFinal
-                  ? [
-                      {
-                        label: "Result",
-                        value: mine
-                          ? lead > 0 ? "Won" : lead < 0 ? "Lost" : "Tied"
-                          : lead === 0 ? "Tied" : `${teamName(lead > 0 ? o.leftId : o.rightId)} won`,
-                        accent: mine && lead > 0,
-                      },
-                      { label: "Margin", value: fmt(Math.abs(lead)) },
-                    ]
-                  : [
-                      { label: mine ? "Lead" : "Margin", value: `${lead >= 0 ? "+" : ""}${fmt(lead)}`, accent: mine && lead > 0 },
-                      { label: "Left to play", value: `${board.leftToPlay(o.leftId)} vs ${board.leftToPlay(o.rightId)}` },
-                      { label: "Next kickoff", value: next ? shortKickoff(next).replace(/:00/, "") : "—" },
-                    ]
-              }
-            />
-          );
-          return (
-            <section key={m.id} aria-label={`${teamName(o.leftId)} vs ${teamName(o.rightId)}`}>
-              {i === 1 && <H2>Around the league</H2>}
-              {mine ? (
-                <div className="space-y-3">
-                  {bug}
-                  {coachStrip(o.leftId, o.rightId)}
-                  <HeadToHead left={leftLine} right={rightLine} leftLabel="Your lineup" rightLabel="Theirs" leagueId={id} />
-                </div>
-              ) : (
-                <details className="group">
-                  <summary className="no-marker cursor-pointer">
-                    {bug}
-                    <span className="mt-1.5 flex items-center justify-center gap-1 text-xs font-semibold text-brand">
-                      <span className="group-open:hidden">Show lineups</span>
-                      <span className="hidden group-open:inline">Hide lineups</span>
-                    </span>
-                  </summary>
-                  <div className="mt-2 space-y-2">
-                    {coachStrip(o.leftId, o.rightId)}
-                    <HeadToHead left={leftLine} right={rightLine} leagueId={id} />
-                  </div>
-                </details>
-              )}
+      {focus && (() => {
+        const mine = isMine(focus);
+        const o = orient(focus, myTeam?.id);
+        return (
+          <MatchupSwitcher chips={chips} activeId={String(focus.id)} hrefFor={hrefFor}>
+            <section aria-label={`${teamName(o.leftId)} vs ${teamName(o.rightId)}`} className="space-y-3">
+              {scoreBug(focus, false)}
+              {coachStrip(o.leftId, o.rightId)}
+              <HeadToHead
+                left={board.lineup(o.leftId)}
+                right={board.lineup(o.rightId)}
+                leftLabel={mine ? "Your lineup" : teamName(o.leftId)}
+                rightLabel={mine ? "Theirs" : teamName(o.rightId)}
+                leagueId={id}
+              />
             </section>
-          );
-        })}
-      </div>
+          </MatchupSwitcher>
+        );
+      })()}
+
+      {sorted.length > 1 && (
+        <div className="mt-6 space-y-3">
+          <H2>Around the league</H2>
+          {sorted
+            .filter((m) => m.id !== focus?.id)
+            .map((m) => (
+              <Link key={m.id} href={hrefFor[String(m.id)]} scroll={false} className="block">
+                {scoreBug(m, true)}
+                <span className="mt-1.5 flex items-center justify-center text-xs font-semibold text-brand">
+                  See player by player
+                </span>
+              </Link>
+            ))}
+        </div>
+      )}
 
       {!board.isFinal && sorted.length > 0 && (
         <p className="mt-5 flex flex-wrap items-center gap-2 text-xs text-muted">
