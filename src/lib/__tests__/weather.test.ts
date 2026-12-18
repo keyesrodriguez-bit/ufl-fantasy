@@ -127,7 +127,7 @@ describe("helpers", () => {
   });
 
   it("has every team's stadium and matches city spellings", () => {
-    expect(Object.keys(STADIUMS).sort()).toEqual(["BHAM", "CLB", "DAL", "DC", "HOU", "LOU", "ORL", "STL"]);
+    expect(Object.keys(STADIUMS).sort()).toEqual(["BHAM", "CLB", "COL", "DAL", "DC", "HOU", "LOU", "ORL", "RI", "STL"]);
     expect(STADIUMS.STL.indoor).toBe(true);
     expect(sameCity("Saint Louis", "St. Louis")).toBe(true);
     expect(sameCity("Frisco", "Dallas")).toBe(false);

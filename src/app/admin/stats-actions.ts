@@ -5,7 +5,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
-import { easternLocalToIso } from "@/lib/time";
+import { easternLocalToIso, formatEastern } from "@/lib/time";
+import { parseSchedule } from "@/lib/schedule-import";
 import type { ActionResult } from "@/components/action-form";
 import { STAT_FIELDS } from "@/lib/stats";
 import { findFoxGame, foxBoxScoreUrl, foxScoresUrl, foxSideFor, parseFoxBoxScore, parseFoxScores, type FoxGameLink } from "@/lib/foxsports";
@@ -283,4 +284,77 @@ export async function saveFoxWeek(input: FoxSave): Promise<ActionResult> {
       sw?.is_final ? ` Week ${week} is already final: click Re-finalize to apply them.` : ` Check the sheets, then finalize week ${week}.`
     }`,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Bulk schedule paste (Admin -> Games). Parsed on the server both times; Save adds
+// only games that aren't there yet and refuses if any line has an error.
+
+export type SchedulePreview = {
+  error?: string;
+  rows: { line: number; week: number; away: string; home: string; kickoff: string; exists: boolean }[];
+  errors: string[];
+  warnings: string[];
+  newCount: number;
+};
+
+async function checkSchedule(season: number, text: string) {
+  const supabase = await createClient();
+  const [{ data: teams, error: e1 }, { data: games, error: e2 }] = await Promise.all([
+    supabase.from("ufl_teams").select("id, name, abbrev").eq("season", season),
+    supabase.from("ufl_games").select("week, home_team_id, away_team_id").eq("season", season),
+  ]);
+  if (e1 || e2) throw new Error((e1 ?? e2)!.message);
+  const abbr = new Map((teams ?? []).map((t) => [t.id, t.abbrev]));
+  const parsed = parseSchedule(text, season, teams ?? []);
+  const key = (w: number, h: number, a: number) => `${w}:${h}:${a}`;
+  const existing = new Set((games ?? []).map((g) => key(g.week, g.home_team_id, g.away_team_id)));
+  const busy = new Set((games ?? []).flatMap((g) => [`${g.week}:${g.home_team_id}`, `${g.week}:${g.away_team_id}`]));
+  const warnings = [...parsed.warnings];
+  const rows = parsed.games.map((g) => {
+    const exists = existing.has(key(g.week, g.homeId, g.awayId));
+    if (!exists)
+      for (const id of [g.awayId, g.homeId])
+        if (busy.has(`${g.week}:${id}`)) warnings.push(`Line ${g.line}: ${abbr.get(id)} already has a different week ${g.week} game saved.`);
+    return { ...g, exists, iso: easternLocalToIso(g.kickoffLocal) };
+  });
+  return { teams: teams ?? [], abbr, rows, errors: parsed.errors, warnings };
+}
+
+export async function previewSchedule(season: number, text: string): Promise<SchedulePreview> {
+  const empty = { rows: [], errors: [], warnings: [], newCount: 0 };
+  const denied = await adminOrError();
+  if (denied) return { ...empty, error: denied };
+  const c = await checkSchedule(season, text);
+  if (c.teams.length < 2) return { ...empty, error: `Add the ${season} UFL teams first (Players & teams tab).` };
+  return {
+    rows: c.rows.map((r) => ({
+      line: r.line,
+      week: r.week,
+      away: c.abbr.get(r.awayId) ?? "?",
+      home: c.abbr.get(r.homeId) ?? "?",
+      kickoff: formatEastern(r.iso),
+      exists: r.exists,
+    })),
+    errors: c.errors,
+    warnings: c.warnings,
+    newCount: c.rows.filter((r) => !r.exists).length,
+  };
+}
+
+export async function saveSchedule(season: number, text: string): Promise<ActionResult> {
+  const denied = await adminOrError();
+  if (denied) return { error: denied };
+  const c = await checkSchedule(season, text);
+  if (c.errors.length) return { error: `Fix ${c.errors.length} line${c.errors.length === 1 ? "" : "s"} first (nothing was saved).` };
+  const add = c.rows.filter((r) => !r.exists);
+  if (!add.length) return { error: "Nothing new to add: every game is already saved." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("ufl_games").insert(
+    add.map((r) => ({ season, week: r.week, home_team_id: r.homeId, away_team_id: r.awayId, kickoff_at: r.iso })),
+  );
+  if (error) return { error: error.message };
+  revalidatePath("/admin/games");
+  const skipped = c.rows.length - add.length;
+  return { ok: `Added ${add.length} game${add.length === 1 ? "" : "s"} for ${season}${skipped ? ` (${skipped} already saved, skipped)` : ""}.` };
 }

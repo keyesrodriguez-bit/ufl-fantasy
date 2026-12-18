@@ -6,6 +6,7 @@ import { ActionForm } from "@/components/action-form";
 import { BackLink, Card, H1, H2, Loading, Page, btn, btnDanger, btnGhost, input, label } from "@/components/ui";
 import { AdminNav, SeasonWeekPicker } from "../admin-nav";
 import { addGame, deleteGame, saveGameScore } from "../stats-actions";
+import { ScheduleImport } from "./schedule-import";
 import { getGameWeather } from "@/lib/weather-server";
 import { weatherFactor, weatherLabel } from "@/lib/weather";
 
@@ -104,6 +105,13 @@ async function GamesContent({ searchParams }: { searchParams: Props["searchParam
           ))}
         </ul>
       </Card>
+
+      {teams.length >= 2 && (
+        <Card className="mb-5">
+          <H2>Paste the {season} schedule</H2>
+          <ScheduleImport season={season} teams={teams.map((t) => t.abbrev)} />
+        </Card>
+      )}
 
       <Card>
         <H2>Add a game</H2>
