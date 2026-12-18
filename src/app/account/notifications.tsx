@@ -10,6 +10,13 @@ const b64urlToBytes = (s: string) => {
   return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 };
 
+const sameKey = (buf: ArrayBuffer | null, b64: string) => {
+  if (!buf) return false;
+  const a = new Uint8Array(buf);
+  const b = b64urlToBytes(b64);
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+};
+
 type State = "loading" | "unsupported" | "ios-install" | "not-setup" | "denied" | "off" | "on";
 
 /** Turn phone notifications on/off for this device, and send a test. */
@@ -29,8 +36,17 @@ export function NotificationsCard({ publicKey }: { publicKey: string | null }) {
       if (!publicKey) return setState("not-setup");
       if (Notification.permission === "denied") return setState("denied");
       const reg = await navigator.serviceWorker.getRegistration("/");
-      const sub = await reg?.pushManager.getSubscription();
-      setState(sub ? "on" : "off");
+      let sub = await reg?.pushManager.getSubscription();
+      if (!reg || !sub) return setState("off");
+      // Self-heal: if the admin made new keys, this device's subscription is for the old key
+      // (and the server dropped it). Re-subscribe with the current key; either way, re-save it.
+      if (!sameKey(sub.options.applicationServerKey, publicKey)) {
+        await sub.unsubscribe();
+        if (Notification.permission !== "granted") return setState("off");
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(publicKey) });
+      }
+      const res = await savePushSubscription(sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } });
+      setState(res?.error ? "off" : "on");
     })().catch(() => setState("unsupported"));
   }, [publicKey]);
 
