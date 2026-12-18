@@ -21,10 +21,10 @@ export default function RulesPage(props: Props) {
 }
 
 const SLOTS: [string, string][] = [
-  ["QB", "QB"],
-  ["RB", "RB"],
-  ["WR × 2", "WR"],
-  ["TE", "TE"],
+  ["QB", "Quarterback"],
+  ["RB", "Running back"],
+  ["WR × 2", "Wide receivers"],
+  ["TE", "Tight end"],
   ["FLEX", "RB, WR or TE"],
   ["K", "Kicker"],
   ["DST", "A team's defense / special teams"],
