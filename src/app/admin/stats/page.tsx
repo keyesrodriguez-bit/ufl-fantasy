@@ -16,7 +16,7 @@ export default function StatsPage(props: Props) {
   return (
     <Page>
       <BackLink href="/">Home</BackLink>
-      <H1 sub="Enter box scores one UFL team at a time. Scores update live; finalize the week to lock them in.">
+      <H1 sub="Box scores come in by themselves after each game. Check anything flagged, then finalize the week to lock scores in.">
         Stats &amp; finalize
       </H1>
       <AdminNav active="/admin/stats" />
@@ -28,6 +28,14 @@ export default function StatsPage(props: Props) {
 }
 
 const POS_ORDER = ["QB", "RB", "WR", "TE", "K", "DST"];
+type GameRow = {
+  id: number;
+  home_team_id: number;
+  away_team_id: number;
+  home_score: number | null;
+  away_score: number | null;
+  auto: { saved_at: string | null; players: number | null; problem: string | null; notes: string[] } | null;
+};
 type Row = Record<StatField, number | null> & { player_id: number };
 
 async function StatsContent({ searchParams }: { searchParams: Props["searchParams"] }) {
@@ -58,9 +66,11 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
       supabase.from("stat_weeks").select("is_final").eq("season", season).eq("week", week).maybeSingle(),
       supabase
         .from("ufl_games")
-        .select("home_team_id, away_team_id, home_score, away_score")
+        .select("id, home_team_id, away_team_id, home_score, away_score, auto:autoscore_log!autoscore_log_game_id_fkey(saved_at, players, problem, notes)")
         .eq("season", season)
-        .eq("week", week),
+        .eq("week", week)
+        .order("kickoff_at")
+        .returns<GameRow[]>(),
     ]);
   const err = e2 ?? e3 ?? e4 ?? e5;
   if (err) throw new Error(err.message);
@@ -115,6 +125,41 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
           </div>
         </div>
       </Card>
+
+      {(games ?? []).some((g) => g.auto) && (
+        <Card className="mb-5">
+          <H2>Automatic import</H2>
+          <ul className="space-y-3 text-sm">
+            {(games ?? []).map((g) => {
+              if (!g.auto) return null;
+              const abbr = (tid: number) => teams.find((t) => t.id === tid)?.abbrev ?? "?";
+              return (
+                <li key={g.id}>
+                  <div className="font-semibold">
+                    {abbr(g.away_team_id)} @ {abbr(g.home_team_id)}:{" "}
+                    {g.auto.saved_at ? (
+                      <span className="text-brand">{g.auto.players} players saved</span>
+                    ) : (
+                      <span className="text-warn">not in yet{g.auto.problem ? ` (${g.auto.problem})` : ""}</span>
+                    )}
+                  </div>
+                  {g.auto.notes.length > 0 && (
+                    <ul className="mt-1 list-disc pl-5 text-xs text-muted">
+                      {g.auto.notes.map((n, i) => (
+                        <li key={i}>{n}</li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 text-xs text-muted">
+            Runs every 30 minutes once a game should be over, and never changes stats you typed. 2-pt and 3-pt tries, safeties and blocked kicks
+            aren&apos;t in box scores, so add those on the sheets below.
+          </p>
+        </Card>
+      )}
 
       <FoxWeekImport key={`fox-${season}-${week}`} season={season} week={week} />
 
