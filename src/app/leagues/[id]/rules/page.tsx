@@ -176,7 +176,8 @@ async function RulesContent({ params }: { params: Props["params"] }) {
               uses reverse draft order. Winning a claim doesn&apos;t move you to the back; the order only changes when standings
               update after each week.
             </>,
-            <>Claims that would break the roster limits, or involve a player whose game this week has started, are skipped.</>,
+            <>Claims that would break the roster limits are skipped. If a player in your claim has already played, the claim waits and runs after the week is final.</>,
+            <>Only you can see your claims until they run.</>,
             <>Drops happen right away (unless his game has started; then wait until the week is final).</>,
           ]}
         />

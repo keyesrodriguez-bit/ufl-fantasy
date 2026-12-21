@@ -12,9 +12,10 @@ import { LeagueInsights, type ManagerView, type PowerView } from "@/components/l
 import { allPlay, managerStats, pct, powerRankings, recText, type Rec } from "@/lib/power";
 import { getActivity } from "@/lib/activity-server";
 import { ActivityFeed } from "@/components/activity-feed";
+import { CLOCK_CHOICES } from "@/lib/draft-clock";
 import { ActionForm } from "@/components/action-form";
 import { LeagueTabs } from "@/components/league-tabs";
-import { Card, H1, H2, Loading, Page, StatusPill, btn, btnDanger, btnGhost, fmt, input } from "@/components/ui";
+import { Card, H1, H2, Loading, Page, StatusPill, btn, btnDanger, btnGhost, fmt, input, label } from "@/components/ui";
 import { addUnclaimedTeam, removeTeam, renameTeam, startDraft } from "../actions";
 
 export default function LeaguePage(props: PageProps<"/leagues/[id]">) {
@@ -192,6 +193,21 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
               <div className="border-t border-line-soft pt-3">
                 <ActionForm action={startDraft} submitLabel="Start the draft" pendingLabel="Starting…" buttonClassName={btn} className="space-y-2">
                   <input type="hidden" name="league_id" value={league.id} />
+                  <div className="max-w-xs">
+                    <label className={label} htmlFor="clock">
+                      Pick clock
+                    </label>
+                    <select id="clock" name="clock" defaultValue="90" className={input}>
+                      {CLOCK_CHOICES.map((c) => (
+                        <option key={c.seconds} value={c.seconds}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-xs text-muted">
+                      When time runs out, autopick takes the team&apos;s top queued player, or the best-ranked one. You can change or pause it during the draft.
+                    </p>
+                  </div>
                   <p className="text-sm text-muted">
                     Needs at least 4 teams. Draft order is randomized when you start, and teams can&apos;t join after.
                   </p>

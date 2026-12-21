@@ -13,6 +13,10 @@ export type League = {
   invite_code: string;
   max_teams: number;
   draft_status: "not_started" | "in_progress" | "done";
+  /** Seconds per pick; null = no clock. */
+  draft_clock: number | null;
+  draft_clock_from: string | null;
+  draft_paused: boolean;
   settings: {
     weeks: number;
     regular_season_weeks: number;
@@ -26,6 +30,7 @@ export type Team = {
   name: string;
   owner_id: string | null;
   draft_slot: number | null;
+  autopick: boolean;
   owner: { display_name: string } | null;
 };
 
@@ -44,7 +49,7 @@ export async function getLeague(id: string) {
   const supabase = await createClient();
   const { data: league, error } = await supabase
     .from("leagues")
-    .select("id, name, season, commissioner_id, invite_code, max_teams, draft_status, settings")
+    .select("id, name, season, commissioner_id, invite_code, max_teams, draft_status, draft_clock, draft_clock_from, draft_paused, settings")
     .eq("id", id)
     .maybeSingle<League>();
   if (error) throw new Error(`Couldn't load the league: ${error.message}`);
@@ -52,7 +57,7 @@ export async function getLeague(id: string) {
 
   const { data: teams, error: teamsError } = await supabase
     .from("fantasy_teams")
-    .select("id, name, owner_id, draft_slot, owner:profiles!fantasy_teams_owner_id_fkey(display_name)")
+    .select("id, name, owner_id, draft_slot, autopick, owner:profiles!fantasy_teams_owner_id_fkey(display_name)")
     .eq("league_id", id)
     .order("draft_slot", { ascending: true, nullsFirst: false })
     .order("created_at")

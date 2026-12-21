@@ -115,7 +115,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
     kickoffByUfl.set(g.away_team_id, g.kickoff_at);
   }
   const kickoffs: Record<number, string> = Object.fromEntries(
-    players.filter((p) => p.ufl_team_id && kickoffByUfl.has(p.ufl_team_id)).map((p) => [p.id, kickoffByUfl.get(p.ufl_team_id!)!]),
+    players.filter((p) => p.status !== "released" && p.ufl_team_id && kickoffByUfl.has(p.ufl_team_id)).map((p) => [p.id, kickoffByUfl.get(p.ufl_team_id!)!]),
   );
 
   const points: Record<number, number | null> = Object.fromEntries(

@@ -6,8 +6,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import type { ActionResult } from "@/components/action-form";
+import { gameLines, parseRanking, rankFromLastSeason, type GameLineRow, type RankPlayer } from "@/lib/draft-ranks";
+import { foxHtml } from "@/lib/fox-fetch";
+import { foxBoxScoreUrl, foxScoresUrl, parseFoxBoxScore, parseFoxScores } from "@/lib/foxsports";
+import { parseRoster, planRoster, type ExistingPlayer } from "@/lib/roster-import";
 
-const POSITIONS = ["QB", "RB", "WR", "TE", "K"];
 
 async function requireAdmin() {
   const profile = await getProfile();
@@ -41,50 +44,157 @@ export async function addTeam(_p: ActionResult, fd: FormData): Promise<ActionRes
   return { ok: `Added ${name} (${abbrev}) and its DST.` };
 }
 
-/**
- * Paste one player per line:  Full Name, POS, TEAM
- *   e.g.  Jordan Ta'amu, QB, DC
- * Lines starting with # are ignored.
- */
-export async function importPlayers(_p: ActionResult, fd: FormData): Promise<ActionResult> {
+// ── Roster paste ─────────────────────────────────────────────────────────────
+export type RosterPreview = {
+  error?: string;
+  problems: string[];
+  add: string[];
+  update: string[];
+  release: string[];
+  same: number;
+};
+
+async function rosterPlan(season: number, raw: string) {
+  const supabase = await createClient();
+  const [{ data: teams, error: e1 }, { data: players, error: e2 }] = await Promise.all([
+    supabase.from("ufl_teams").select("id, abbrev").eq("season", season),
+    supabase.from("players").select("id, full_name, position, ufl_team_id, status").eq("season", season).range(0, 4999),
+  ]);
+  if (e1 || e2) throw new Error((e1 ?? e2)!.message);
+  if (!teams?.length) throw new Error(`No UFL teams exist for ${season} yet. Add them first.`);
+  const { rows, problems } = parseRoster(raw, new Map(teams.map((t) => [t.abbrev.toUpperCase(), t.id])));
+  const plan = planRoster((players ?? []) as ExistingPlayer[], rows);
+  if (problems.length)
+    problems.unshift(`Each line needs Name, POS, TEAM. POS is QB, RB, WR, TE or K; TEAM is ${teams.map((t) => t.abbrev).join(", ")}.`);
+  return { supabase, plan, problems: [...problems, ...plan.problems], rows, abbr: new Map(teams.map((t) => [t.id, t.abbrev as string])) };
+}
+
+export async function previewRoster(season: number, raw: string): Promise<RosterPreview> {
+  const empty = { problems: [], add: [], update: [], release: [], same: 0 };
+  try {
+    await requireAdmin();
+    const { plan, problems, abbr } = await rosterPlan(season, raw);
+    const t = (id: number | null) => (id === null ? "no team" : (abbr.get(id) ?? "?"));
+    return {
+      problems,
+      add: plan.add.map((p) => `${p.full_name}, ${p.position}, ${t(p.ufl_team_id)}`),
+      update: plan.update.map((p) => `${p.full_name}, ${p.position}: ${p.from === p.to ? "" : `${t(p.from)} → `}${t(p.to)}${p.wasReleased ? " (was released)" : ""}`),
+      release: plan.release.map((p) => `${p.full_name}, ${p.position}, ${t(p.ufl_team_id)}`),
+      same: plan.same,
+    };
+  } catch (e) {
+    return { ...empty, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function saveRoster(season: number, raw: string, releaseMissing: boolean): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    const { supabase, plan, problems } = await rosterPlan(season, raw);
+    if (problems.length) return { error: "Fix the lines above first (nothing was saved)." };
+    if (plan.add.length) {
+      const { error } = await supabase
+        .from("players")
+        .insert(plan.add.map((p) => ({ season, full_name: p.full_name, position: p.position, ufl_team_id: p.ufl_team_id })));
+      if (error) return { error: error.message };
+    }
+    const byTeam = new Map<number, number[]>();
+    for (const p of plan.update) byTeam.set(p.to, [...(byTeam.get(p.to) ?? []), p.id]);
+    for (const [team, ids] of byTeam) {
+      const { error } = await supabase.from("players").update({ ufl_team_id: team, status: "active" }).in("id", ids);
+      if (error) return { error: `Stopped partway: ${error.message}. Check again to see what's left.` };
+    }
+    const gone = releaseMissing ? plan.release.map((p) => p.id) : [];
+    if (gone.length) {
+      const { error } = await supabase.from("players").update({ status: "released" }).in("id", gone);
+      if (error) return { error: `Stopped partway: ${error.message}. Check again to see what's left.` };
+    }
+    revalidatePath("/", "layout");
+    return { ok: `${plan.add.length} added, ${plan.update.length} updated, ${gone.length} released, ${plan.same} unchanged.` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** One player: move him to a team, release him, or bring him back. */
+export async function updatePlayer(playerId: number, teamId: number, released: boolean): Promise<ActionResult> {
   try {
     await requireAdmin();
   } catch {
     return { error: "Admins only." };
   }
-  const season = Number(fd.get("season"));
-  const raw = String(fd.get("rows") ?? "");
   const supabase = await createClient();
-
-  const { data: teams } = await supabase.from("ufl_teams").select("id, abbrev").eq("season", season);
-  const teamId = new Map((teams ?? []).map((t) => [t.abbrev.toUpperCase(), t.id]));
-  if (teamId.size === 0) return { error: `No UFL teams exist for ${season} yet. Add them first.` };
-
-  const rows: { season: number; full_name: string; position: string; ufl_team_id: number }[] = [];
-  const problems: string[] = [];
-  raw.split(/\r?\n/).forEach((line, i) => {
-    const l = line.trim();
-    if (!l || l.startsWith("#")) return;
-    const parts = l.split(/[,\t]/).map((x) => x.trim());
-    const [name, pos, abbr] = [parts[0], parts[1]?.toUpperCase(), parts[2]?.toUpperCase()];
-    if (!name || !POSITIONS.includes(pos ?? "") || !teamId.has(abbr ?? "")) {
-      problems.push(`line ${i + 1}: "${l}"`);
-      return;
-    }
-    rows.push({ season, full_name: name, position: pos!, ufl_team_id: teamId.get(abbr!)! });
-  });
-
-  if (problems.length) {
-    return {
-      error: `Fix these lines (format: Name, POS, TEAM, where POS is QB/RB/WR/TE/K and TEAM is one of ${[...teamId.keys()].join(", ")}): ${problems.slice(0, 5).join("; ")}${problems.length > 5 ? ` …and ${problems.length - 5} more` : ""}`,
-    };
-  }
-  if (rows.length === 0) return { error: "Nothing to import." };
-
-  const { error } = await supabase.from("players").insert(rows);
+  const [{ data: p }, { data: t }] = await Promise.all([
+    supabase.from("players").select("season, position").eq("id", playerId).maybeSingle(),
+    supabase.from("ufl_teams").select("season").eq("id", teamId).maybeSingle(),
+  ]);
+  if (!p || p.position === "DST") return { error: "That player can't be changed." };
+  if (!t || t.season !== p.season) return { error: "Pick a team from the same season." };
+  const { error } = await supabase.from("players").update({ ufl_team_id: teamId, status: released ? "released" : "active" }).eq("id", playerId);
   if (error) return { error: error.message };
-  revalidatePath("/admin");
-  return { ok: `Imported ${rows.length} players for ${season}.` };
+  revalidatePath("/", "layout");
+  return { ok: "Saved." };
+}
+
+// ── Draft rankings ───────────────────────────────────────────────────────────
+/** One week of a past season's Fox Sports box scores, as fantasy points per player. */
+export async function lastSeasonWeek(season: number, week: number): Promise<{ rows: GameLineRow[]; error?: string }> {
+  try {
+    await requireAdmin();
+    const links = parseFoxScores(await foxHtml(foxScoresUrl(week))).filter((l) => l.slug.endsWith(`-${season}`));
+    const boxes = await Promise.all(links.map(async (l) => parseFoxBoxScore(await foxHtml(foxBoxScoreUrl(l.path)))));
+    return { rows: boxes.filter((b) => b.final).flatMap(gameLines) };
+  } catch (e) {
+    return { rows: [], error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+async function rankPool(season: number): Promise<RankPlayer[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("players")
+    .select("id, full_name, position, ufl_team:ufl_teams!players_ufl_team_id_fkey(abbrev)")
+    .eq("season", season)
+    .neq("status", "released")
+    .range(0, 4999)
+    .returns<{ id: number; full_name: string; position: string; ufl_team: { abbrev: string } | null }[]>();
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((p) => ({ id: p.id, full_name: p.full_name, position: p.position, team: p.ufl_team?.abbrev ?? null }));
+}
+
+/** Turns last season's lines into an editable ranking, best first. Saves nothing. */
+export async function suggestRanking(season: number, rows: GameLineRow[]): Promise<{ text: string; ranked: number; unranked: number; error?: string }> {
+  try {
+    await requireAdmin();
+    const pool = await rankPool(season);
+    const byId = new Map(pool.map((p) => [p.id, p]));
+    const ranked = rankFromLastSeason(pool, rows);
+    const text = ranked
+      .map((r) => {
+        const p = byId.get(r.id)!;
+        return `${p.full_name}, ${p.position}, ${p.team ?? "FA"}, ${r.ppg}/g in ${r.games}`;
+      })
+      .join("\n");
+    return { text, ranked: ranked.length, unranked: pool.length - ranked.length };
+  } catch (e) {
+    return { text: "", ranked: 0, unranked: 0, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export async function saveRanking(season: number, text: string): Promise<ActionResult> {
+  try {
+    await requireAdmin();
+    const { ids, problems } = parseRanking(text, await rankPool(season));
+    if (problems.length) return { error: `${problems.slice(0, 5).join(". ")}${problems.length > 5 ? `, and ${problems.length - 5} more` : ""}. Nothing was saved.` };
+    if (!ids.length) return { error: "The list is empty." };
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("admin_set_draft_ranks", { p_season: season, p_players: ids });
+    if (error) return { error: error.message };
+    revalidatePath("/", "layout");
+    return { ok: `Saved: ${data} players ranked for ${season}.` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 export async function removeTestPlayers(): Promise<ActionResult> {

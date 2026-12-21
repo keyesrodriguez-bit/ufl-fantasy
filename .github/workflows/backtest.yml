@@ -1,0 +1,31 @@
+# Checks the projection model against real box scores from a past UFL season.
+# Read-only: fetches public box-score pages and prints a table in the log. Run it by hand from the
+# Actions tab, or it runs when the model or the script changes on a branch.
+name: Projection backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      season:
+        description: "Season to test"
+        default: "2026"
+  push:
+    branches-ignore: [main]
+    paths: ["scripts/backtest.ts", "src/lib/model.ts"]
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vite-node -c vitest.config.ts scripts/backtest.ts "$SEASON"
+        env:
+          SEASON: ${{ inputs.season || '2026' }}

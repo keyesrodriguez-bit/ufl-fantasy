@@ -84,7 +84,7 @@ export async function getWeekBoard(league: League, week: number) {
     SLOTS.map((slot) => {
       const r = rows.find((x) => x.fantasy_team_id === teamId && x.slot === slot);
       const player = r ? playerById.get(r.player_id) : undefined;
-      const kickoff = player?.ufl_team_id ? kickoffByUflTeam.get(player.ufl_team_id) : undefined;
+      const kickoff = player?.ufl_team_id && player.status !== "released" ? kickoffByUflTeam.get(player.ufl_team_id) : undefined;
       const status: LineupRow["status"] = !player
         ? "none"
         : isFinal

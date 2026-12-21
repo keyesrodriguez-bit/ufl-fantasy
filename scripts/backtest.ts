@@ -1,0 +1,70 @@
+// Backtest the projection model on a past UFL season, using Fox Sports box scores.
+//   npx vite-node -c vitest.config.ts scripts/backtest.ts [season]
+// Prints the average miss (points per player-game) of the model vs. plain season PPG, by week and
+// position. Reads the web only; touches no database. Box scores don't list positions, so WR and TE
+// are one group, and neither betting lines nor weather are included.
+import { gameLines, type Guess } from "../src/lib/draft-ranks";
+import { foxBoxScoreUrl, foxScoresUrl, parseFoxBoxScore, parseFoxScores } from "../src/lib/foxsports";
+import { projectWeek, type ModelGame, type ModelPlayer, type Pos, type WeekPoints } from "../src/lib/model";
+
+const season = Number(process.argv[2] ?? 2026);
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const get = async (url: string) => {
+  const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" } });
+  if (!r.ok) throw new Error(`${r.status} ${url}`);
+  return r.text();
+};
+
+const teamIds = new Map<string, number>();
+const teamId = (slug: string) => teamIds.get(slug) ?? (teamIds.set(slug, teamIds.size + 1), teamIds.size);
+const people = new Map<string, { id: number; team: number; guesses: Record<string, number> }>();
+const games: ModelGame[] = [];
+const points: WeekPoints[] = [];
+
+for (let week = 1; week <= 10; week++) {
+  const links = parseFoxScores(await get(foxScoresUrl(week))).filter((l) => l.slug.endsWith(`-${season}`));
+  for (const l of links) {
+    const box = parseFoxBoxScore(await get(foxBoxScoreUrl(l.path)));
+    if (!box.final || box.teams.length !== 2) continue;
+    games.push({ week, home: teamId(box.teams[1].slug), away: teamId(box.teams[0].slug) });
+    for (const r of gameLines(box)) {
+      const key = `${r.team}|${r.name}`;
+      const p = people.get(key) ?? { id: people.size + 1, team: teamId(r.team), guesses: {} };
+      p.guesses[r.guess] = (p.guesses[r.guess] ?? 0) + 1;
+      people.set(key, p);
+      points.push({ week, player_id: p.id, points: r.points });
+    }
+  }
+}
+const POS: Record<Guess, Pos> = { QB: "QB", RB: "RB", REC: "WR", K: "K", DST: "DST" };
+const players: ModelPlayer[] = [...people.values()].map((p) => ({
+  id: p.id,
+  uflTeamId: p.team,
+  position: POS[Object.entries(p.guesses).sort((a, b) => b[1] - a[1])[0][0] as Guess],
+}));
+console.log(`${season}: ${games.length} games, ${players.length} players, ${points.length} player-games`);
+
+const posOf = new Map(players.map((p) => [p.id, p.position]));
+type Acc = { n: number; model: number; ppg: number; inside: number };
+const table = new Map<string, Acc>();
+const bump = (k: string, m: number, p: number, inside: boolean) => {
+  const a = table.get(k) ?? { n: 0, model: 0, ppg: 0, inside: 0 };
+  table.set(k, { n: a.n + 1, model: a.model + m, ppg: a.ppg + p, inside: a.inside + Number(inside) });
+};
+for (let week = 2; week <= 10; week++) {
+  const proj = projectWeek({ players, games, points, week });
+  const before = new Map<number, number[]>();
+  for (const x of points) if (x.week < week) before.set(x.player_id, [...(before.get(x.player_id) ?? []), x.points]);
+  for (const x of points.filter((x) => x.week === week)) {
+    const pr = proj.get(x.player_id);
+    const h = before.get(x.player_id);
+    if (!pr || !h || pr.pActive === 0) continue;
+    const ppg = h.reduce((a, b) => a + b, 0) / h.length;
+    const mean = pr.mean / pr.pActive; // he did play, so compare the "if he plays" number
+    const row = [Math.abs(mean - x.points), Math.abs(ppg - x.points), x.points >= pr.floor && x.points <= pr.ceiling] as const;
+    for (const k of ["ALL", `week ${week}`, posOf.get(x.player_id)!, ...(ppg >= 6 ? ["starters (6+ PPG)"] : [])]) bump(k, ...row);
+  }
+}
+console.log("group | player-games | model miss | PPG miss | model better by | inside floor-ceiling");
+for (const [k, a] of table)
+  console.log(`${k} | ${a.n} | ${(a.model / a.n).toFixed(2)} | ${(a.ppg / a.n).toFixed(2)} | ${((1 - a.model / a.ppg) * 100).toFixed(1)}% | ${((a.inside / a.n) * 100).toFixed(0)}%`);

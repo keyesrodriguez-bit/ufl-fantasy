@@ -81,6 +81,9 @@ export async function renameTeam(_p: ActionResult, fd: FormData): Promise<Action
 export async function startDraft(_p: ActionResult, fd: FormData): Promise<ActionResult> {
   const leagueId = str(fd, "league_id");
   const supabase = await createClient();
+  const clock = Number(str(fd, "clock"));
+  const { error: clockError } = await supabase.rpc("set_draft_clock", { p_league: leagueId, p_seconds: clock || null });
+  if (clockError) return { error: friendly(clockError.message) };
   const { error } = await supabase.rpc("start_draft", { p_league: leagueId });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
@@ -89,12 +92,53 @@ export async function startDraft(_p: ActionResult, fd: FormData): Promise<Action
 }
 
 /** Called from the draft room (client) with plain arguments. */
-export async function makePick(leagueId: string, playerId: number): Promise<ActionResult> {
+export async function makePick(leagueId: string, playerId: number, overallPick: number): Promise<ActionResult> {
   const supabase = await createClient();
-  const { error } = await supabase.rpc("make_pick", { p_league: leagueId, p_player: playerId });
+  const { error } = await supabase.rpc("make_pick", { p_league: leagueId, p_player: playerId, p_pick: overallPick });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
   notifyLater();
+  return null;
+}
+
+/** Draft room heartbeat: makes the pick if the clock ran out or the team is on autopick. */
+export async function draftTick(leagueId: string): Promise<void> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("draft_tick", { p_league: leagueId });
+  if (error) return; // the next heartbeat tries again
+  if (data) {
+    revalidatePath(`/leagues/${leagueId}`, "layout");
+    notifyLater();
+  }
+}
+
+export async function setDraftQueue(teamId: string, playerIds: number[]): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_draft_queue", { p_team: teamId, p_players: playerIds });
+  return error ? { error: friendly(error.message) } : null;
+}
+
+export async function setAutopick(leagueId: string, teamId: string, on: boolean): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_autopick", { p_team: teamId, p_on: on });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return null;
+}
+
+export async function setDraftClock(leagueId: string, seconds: number | null): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_draft_clock", { p_league: leagueId, p_seconds: seconds });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return null;
+}
+
+export async function setDraftPaused(leagueId: string, on: boolean): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_draft_paused", { p_league: leagueId, p_on: on });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
   return null;
 }
 

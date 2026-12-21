@@ -3,8 +3,9 @@ import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
 import { ActionForm } from "@/components/action-form";
 import { BackLink, Card, H1, H2, Loading, Page, btn, btnGhost, input, label } from "@/components/ui";
-import { addTeam, importPlayers, removeTestPlayers } from "./actions";
+import { addTeam, removeTestPlayers } from "./actions";
 import { AdminNav } from "./admin-nav";
+import { RosterTools } from "./roster-tools";
 
 export default function AdminPage() {
   return (
@@ -30,12 +31,13 @@ async function AdminContent() {
   const supabase = await createClient();
   const [{ data: teams, error: e1 }, { data: players, error: e2 }] = await Promise.all([
     supabase.from("ufl_teams").select("id, season, name, abbrev").order("season").order("name"),
-    supabase.from("players").select("season, position, is_test"),
+    supabase.from("players").select("id, season, full_name, position, is_test, ufl_team_id, status").order("full_name").range(0, 4999),
   ]);
 
   if (e1 || e2) throw new Error(`Couldn't load the player pool: ${(e1 ?? e2)!.message}`);
   const summary = new Map<string, { real: number; test: number }>();
   for (const p of players ?? []) {
+    if (p.status === "released") continue;
     const k = `${p.season} ${p.position}`;
     const s = summary.get(k) ?? { real: 0, test: 0 };
     if (p.is_test) s.test++;
@@ -104,25 +106,11 @@ async function AdminContent() {
         </ActionForm>
       </Card>
 
-      <Card>
-        <H2>Import players</H2>
-        <p className="mb-3 text-sm text-muted">
-          One player per line: <code className="rounded bg-ground px-1">Full Name, POS, TEAM</code>. POS is QB, RB,
-          WR, TE or K (DSTs are automatic). Copying from a spreadsheet with tabs works too.
-        </p>
-        <ActionForm action={importPlayers} submitLabel="Import" buttonClassName={btn}>
-          <div className="w-28">
-            <label className={label}>Season</label>
-            <input name="season" type="number" defaultValue={2027} className={input} />
-          </div>
-          <textarea
-            name="rows"
-            rows={8}
-            className={`${input} font-mono`}
-            placeholder={"Jane Doe, QB, ORL\nJohn Smith, WR, STL"}
-          />
-        </ActionForm>
-      </Card>
+      <RosterTools
+        seasons={seasons}
+        teams={teams ?? []}
+        players={(players ?? []).filter((p) => p.position !== "DST").map((p) => ({ id: p.id, season: p.season, name: p.full_name, position: p.position, teamId: p.ufl_team_id, released: p.status === "released" }))}
+      />
     </>
   );
 }
