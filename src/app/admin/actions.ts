@@ -142,8 +142,19 @@ export async function lastSeasonWeek(season: number, week: number): Promise<{ ro
   try {
     await requireAdmin();
     const links = parseFoxScores(await foxHtml(foxScoresUrl(week))).filter((l) => l.slug.endsWith(`-${season}`));
-    const boxes = await Promise.all(links.map(async (l) => parseFoxBoxScore(await foxHtml(foxBoxScoreUrl(l.path)))));
-    return { rows: boxes.filter((b) => b.final).flatMap(gameLines) };
+    // One page at a time, spaced out: Fox refuses a fast burst. A refused game is skipped.
+    const rows: GameLineRow[] = [];
+    let missed = 0;
+    for (const l of links) {
+      await new Promise((r) => setTimeout(r, 1500));
+      try {
+        const box = parseFoxBoxScore(await foxHtml(foxBoxScoreUrl(l.path)));
+        if (box.final) rows.push(...gameLines(box));
+      } catch {
+        missed++;
+      }
+    }
+    return { rows, error: missed ? `${missed} of ${links.length} games couldn't be read.` : undefined };
   } catch (e) {
     return { rows: [], error: e instanceof Error ? e.message : String(e) };
   }

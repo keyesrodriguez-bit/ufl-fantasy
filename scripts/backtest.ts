@@ -9,10 +9,14 @@ import { projectWeek, type ModelGame, type ModelPlayer, type Pos, type WeekPoint
 
 const season = Number(process.argv[2] ?? 2026);
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+const skipped: string[] = [];
+/** One page every 3 seconds, to go easy on the site. A page it won't serve is skipped, not retried. */
 const get = async (url: string) => {
+  await new Promise((r) => setTimeout(r, 3000));
   const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html" } });
-  if (!r.ok) throw new Error(`${r.status} ${url}`);
-  return r.text();
+  if (r.ok) return r.text();
+  skipped.push(`${r.status} ${url}`);
+  return "";
 };
 
 const teamIds = new Map<string, number>();
@@ -42,6 +46,7 @@ const players: ModelPlayer[] = [...people.values()].map((p) => ({
   uflTeamId: p.team,
   position: POS[Object.entries(p.guesses).sort((a, b) => b[1] - a[1])[0][0] as Guess],
 }));
+for (const x of skipped) console.log(`skipped: ${x}`);
 console.log(`${season}: ${games.length} games, ${players.length} players, ${points.length} player-games`);
 
 const posOf = new Map(players.map((p) => [p.id, p.position]));

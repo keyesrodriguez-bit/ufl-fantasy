@@ -213,7 +213,8 @@ function DraftRanking({ season }: { season: number }) {
       const rows: GameLineRow[] = [];
       const failed: string[] = [];
       for (let w = 1; w <= 10; w++) {
-        setNote(`Reading ${season - 1} week ${w} of 10…`);
+        setNote(`Reading ${season - 1} week ${w} of 10… This takes about 2 minutes.`);
+        if (w > 1) await new Promise((r) => setTimeout(r, 2000));
         const r = await lastSeasonWeek(season - 1, w);
         rows.push(...r.rows);
         if (r.error || !r.rows.length) failed.push(String(w));
@@ -227,7 +228,7 @@ function DraftRanking({ season }: { season: number }) {
       if (s.text) setText(s.text);
       setNote(
         `${s.ranked} players ranked from ${season - 1} stats; ${s.unranked} had none and stay unranked at the bottom.${
-          failed.length ? ` No box scores for week${failed.length > 1 ? "s" : ""} ${failed.join(", ")}.` : ""
+          failed.length ? ` Box scores were missing for week${failed.length > 1 ? "s" : ""} ${failed.join(", ")}.` : ""
         } Move lines around, then save.`,
       );
     });
