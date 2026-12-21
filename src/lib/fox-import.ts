@@ -1,8 +1,8 @@
 // Fox Sports week import: turns a parsed Fox box score into a reviewable preview per UFL team,
 // and the admin's reviewed picks into player_week_stats rows. Pure: no fetch, no DB.
-import { extract, matchName, type StatLine } from "./boxscore";
+import { extract, matchName, normName, type StatLine } from "./boxscore";
 import { foxSideFor, type FoxBoxScore } from "./foxsports";
-import { FIELDS_BY_POS, type StatField } from "./stats";
+import { FIELDS_BY_POS, statLine, type StatField } from "./stats";
 
 /** Never in a box score: the import leaves whatever the admin typed. */
 export const IMPORT_KEEP: StatField[] = ["conv_2pt", "conv_3pt", "safeties", "blocked_kicks"];
@@ -91,3 +91,42 @@ export function importRows(
   }
   return out;
 }
+
+const USAGE = new Set(["pass_cmp", "pass_att", "rush_att", "targets"]);
+
+/**
+ * Picks for the automatic import, where nobody reviews the names first. A line is saved only when
+ * it's the one line for that player: if two box-score names land on the same player ("Jalen Smith"
+ * isn't on our list, so "J. Smith" matches John Smith too), the exact name wins and the other is
+ * left out. Everything left out that would have scored is listed in `notes` for the admin.
+ */
+export function autoPicks(teams: TeamPreview[], sheets: Record<number, SheetPlayer[]>): { picks: Pick[]; notes: string[] } {
+  const picks: Pick[] = [];
+  const notes: string[] = [];
+  for (const t of teams) {
+    const sheet = new Map((sheets[t.teamId] ?? []).map((p) => [p.id, p]));
+    const byPlayer = new Map<number, PreviewLine[]>();
+    const skip = (l: PreviewLine, why: string) => {
+      if (Object.entries(l.line).some(([k, v]) => v && !USAGE.has(k))) notes.push(`${t.abbrev}: ${l.name} ${why} (${describe(l.line)}).`);
+    };
+    for (const l of t.lines) {
+      if (l.playerId === null) skip(l, "isn't on the player list");
+      else byPlayer.set(l.playerId, [...(byPlayer.get(l.playerId) ?? []), l]);
+    }
+    for (const [playerId, lines] of byPlayer) {
+      const exact = lines.filter((l) => normName(l.name) === normName(sheet.get(playerId)?.full_name ?? ""));
+      const keep = lines.length === 1 ? lines[0] : exact.length === 1 ? exact[0] : null;
+      if (keep) picks.push({ playerId, line: keep.line });
+      for (const l of lines) if (l !== keep) skip(l, `could be ${sheet.get(playerId)?.full_name ?? "a listed player"}, not saved`);
+    }
+    if (t.dst.playerId !== null) picks.push({ playerId: t.dst.playerId, line: t.dst.line });
+    else notes.push(`${t.abbrev}: no DST on the player list.`);
+    for (const n of t.notes) notes.push(`${t.abbrev}: ${n}`);
+  }
+  return { picks, notes };
+}
+
+const describe = (line: StatLine) =>
+  [...new Set(Object.values(FIELDS_BY_POS).flat())].some((f) => line[f])
+    ? ["QB", "RB", "K"].map((p) => statLine(p, Object.fromEntries(Object.entries(line).filter(([k]) => !USAGE.has(k))))).find((x) => x !== "No stats") ?? "stats"
+    : "stats";

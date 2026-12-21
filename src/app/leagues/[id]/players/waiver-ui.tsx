@@ -222,6 +222,7 @@ export function MyClaims({
                     <span className="font-semibold text-danger">−</span> {names[c.drop_player_id]}
                   </div>
                 )}
+                {c.note && <div className="text-xs text-warn">{c.note}</div>}
               </div>
               <button disabled={busy || i === 0} onClick={() => run(() => moveClaim(leagueId, c.id, -1))} className="px-1.5 text-muted disabled:opacity-30" aria-label="Move up">
                 ▲

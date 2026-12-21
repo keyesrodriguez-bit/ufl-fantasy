@@ -146,11 +146,14 @@ export function parseFoxScores(html: string): FoxGameLink[] {
 }
 
 /** The link whose slug names both teams ("…-dc-defenders-vs-st-louis-battlehawks-…"), either order. */
-export function findFoxGame(links: FoxGameLink[], homeName: string, awayName: string): FoxGameLink | null {
+export function findFoxGame(links: FoxGameLink[], homeName: string, awayName: string, season?: number): FoxGameLink | null {
   const h = teamSlug(homeName);
   const a = teamSlug(awayName);
   const hits = links.filter((l) => {
     const s = `-${l.slug}-`;
+    // The slug ends with the date; before a new season starts, Fox's page may still show last year's games.
+    const year = l.slug.match(/-(20\d\d)$/)?.[1];
+    if (season && year && Number(year) !== season) return false;
     return s.includes(`-${h}-`) && s.includes(`-${a}-`);
   });
   return hits.length === 1 ? hits[0] : null;

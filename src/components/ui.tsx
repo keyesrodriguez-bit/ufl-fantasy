@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import type { WeekPhase } from "@/lib/week-phase";
 
 // Shared styling for the "Premium Broadcast" design system. Colors and fonts come from the
 // tokens in globals.css, so pages never hard-code hex values.
@@ -130,7 +131,7 @@ export function ScoreBug({
   compact = false,
   winPct,
 }: {
-  status: "live" | "final" | "upcoming";
+  status: WeekPhase;
   label?: ReactNode;
   left: { name: string; sub?: string; points: number; highlight?: boolean; proj?: number };
   right: { name: string; sub?: string; points: number; highlight?: boolean; proj?: number };
@@ -147,6 +148,10 @@ export function ScoreBug({
       <span className="rounded-sm bg-live px-2 py-0.5 text-white">Live</span>
     ) : status === "final" ? (
       <span className="rounded-sm bg-white px-2 py-0.5 text-ink">Final</span>
+    ) : status === "awaiting" ? (
+      <span className="rounded-sm bg-[#ffcf7a] px-2 py-0.5 text-ink">Awaiting stats</span>
+    ) : status === "unofficial" ? (
+      <span className="rounded-sm bg-white px-2 py-0.5 text-ink">Unofficial</span>
     ) : (
       <span className="rounded-sm bg-ink-2 px-2 py-0.5 text-ink-muted">Upcoming</span>
     );

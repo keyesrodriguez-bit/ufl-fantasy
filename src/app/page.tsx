@@ -6,6 +6,8 @@ import type { League } from "@/lib/league";
 import { getCurrentWeek, getWeekBoard, orient } from "@/lib/scoreboard";
 import { Card, H1, H2, Loading, Page, StatusPill, btn, btnGhost, fmt } from "@/components/ui";
 
+const PHASE_NOTE = { final: " · Final", unofficial: " · Unofficial", awaiting: " · Awaiting stats", live: "", upcoming: "" } as const;
+
 export default function Home() {
   return (
     <Page>
@@ -74,7 +76,7 @@ async function HomeContent() {
         them: nameOf(o.rightId),
         mePts: o.leftPts,
         themPts: o.rightPts,
-        status: board.isFinal ? ("final" as const) : board.anyStarted ? ("live" as const) : ("upcoming" as const),
+        status: board.phase,
         left: board.leftToPlay(o.leftId),
       };
     }),
@@ -101,7 +103,7 @@ async function HomeContent() {
                     </div>
                     {l.draft_status === "not_started" && <StatusPill tone="muted">Waiting to draft</StatusPill>}
                     {l.draft_status === "in_progress" && <StatusPill tone="live">Drafting now</StatusPill>}
-                    {snap && <StatusPill tone={snap.bye ? "muted" : snap.status === "live" ? "live" : snap.status === "final" ? "final" : "muted"}>Week {snap.week}{snap.bye ? " · Bye" : snap.status === "final" ? " · Final" : ""}</StatusPill>}
+                    {snap && <StatusPill tone={snap.bye ? "muted" : snap.status === "live" ? "live" : snap.status === "final" ? "final" : "muted"}>Week {snap.week}{snap.bye ? " · Bye" : PHASE_NOTE[snap.status]}</StatusPill>}
                   </div>
 
                   {snap && !snap.bye && (

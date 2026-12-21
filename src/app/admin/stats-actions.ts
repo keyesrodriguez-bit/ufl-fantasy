@@ -10,6 +10,7 @@ import { parseSchedule } from "@/lib/schedule-import";
 import type { ActionResult } from "@/components/action-form";
 import { STAT_FIELDS } from "@/lib/stats";
 import { findFoxGame, foxBoxScoreUrl, foxScoresUrl, foxSideFor, parseFoxBoxScore, parseFoxScores, type FoxGameLink } from "@/lib/foxsports";
+import { foxHtml } from "@/lib/fox-fetch";
 import { importRows, teamPreview, type Pick, type SheetPlayer, type TeamPreview } from "@/lib/fox-import";
 
 
@@ -163,17 +164,6 @@ export type FoxGamePreview = {
 };
 export type FoxWeekPreview = { error?: string; games: FoxGamePreview[]; sheets: Record<number, SheetPlayer[]> };
 
-const FOX_HEADERS = {
-  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-  Accept: "text/html,application/xhtml+xml",
-  "Accept-Language": "en-US,en;q=0.9",
-};
-async function foxHtml(url: string): Promise<string> {
-  const res = await fetch(url, { headers: FOX_HEADERS, signal: AbortSignal.timeout(8000), cache: "no-store" });
-  if (!res.ok) throw new Error(`Fox Sports answered ${res.status}`);
-  return res.text();
-}
-
 export async function previewFoxWeek(season: number, week: number): Promise<FoxWeekPreview> {
   const denied = await adminOrError();
   if (denied) return { error: denied, games: [], sheets: {} };
@@ -210,7 +200,7 @@ export async function previewFoxWeek(season: number, week: number): Promise<FoxW
       const home = byId.get(g.home_team_id)!;
       const away = byId.get(g.away_team_id)!;
       const base = { gameId: g.id, label: `${away.abbrev} @ ${home.abbrev}`, url: null, final: false, homeScore: null, awayScore: null, teams: [] };
-      const link = findFoxGame(links, home.name, away.name);
+      const link = findFoxGame(links, home.name, away.name, season);
       if (!link) return { ...base, problem: `Not on Fox Sports' week ${week} page.` };
       const url = foxBoxScoreUrl(link.path);
       try {

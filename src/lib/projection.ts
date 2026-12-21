@@ -3,7 +3,8 @@
 // Pure, so it can be unit-tested.
 
 export type ProjStarter = {
-  status: "final" | "played" | "upcoming" | "none";
+  /** "awaiting" = his game started but no box score is in yet. */
+  status: "final" | "played" | "awaiting" | "upcoming" | "none";
   points: number; // points so far (live) or final
   /** Model projection for this week, null if none (e.g. not loaded). */
   proj: { mean: number; sd: number } | null;
@@ -11,7 +12,7 @@ export type ProjStarter = {
 };
 
 /**
- * Projected total = points already scored + projected points for starters still to play.
+ * Projected total = points already scored + projected points for starters with no box score yet.
  * `sd` is the uncertainty left (0 when every starter has played). Team floor/ceiling = ∓2·sd.
  */
 export function projectTeam(starters: ProjStarter[]): { projected: number; sd: number; known: boolean } {
@@ -19,7 +20,7 @@ export function projectTeam(starters: ProjStarter[]): { projected: number; sd: n
   let variance = 0;
   let known = false;
   for (const s of starters) {
-    if (s.status === "upcoming") {
+    if (s.status === "upcoming" || s.status === "awaiting") {
       if (!s.hasGame || !s.proj) continue;
       known = true;
       projected += s.proj.mean;

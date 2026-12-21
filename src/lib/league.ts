@@ -34,10 +34,11 @@ export type Player = {
   full_name: string;
   position: Position;
   is_test: boolean;
+  status: string;
   ufl_team: { abbrev: string } | null;
 };
 
-export const PLAYER_SELECT = "id, full_name, position, is_test, ufl_team:ufl_teams!players_ufl_team_id_fkey(abbrev)";
+export const PLAYER_SELECT = "id, full_name, position, is_test, status, ufl_team:ufl_teams!players_ufl_team_id_fkey(abbrev)";
 
 export async function getLeague(id: string) {
   const supabase = await createClient();

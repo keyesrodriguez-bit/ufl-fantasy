@@ -45,7 +45,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
   const week = (cur as number) ?? 1;
 
   const [r1, r2, r3, r4, activity, seasonPts] = await Promise.all([
-    supabase.from("players").select(PLAYER_SELECT).eq("season", league.season).neq("status", "released").order("full_name").returns<Player[]>(),
+    supabase.from("players").select(PLAYER_SELECT).eq("season", league.season).order("full_name").returns<Player[]>(),
     supabase.from("roster_spots").select("player_id, fantasy_team_id").eq("league_id", id),
     supabase
       .from("waiver_claims")
@@ -62,7 +62,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
 
   const players = r1.data ?? [];
   const rostered = new Map((r2.data ?? []).map((r) => [r.player_id, r.fantasy_team_id]));
-  const freeAgents = players.filter((p) => !rostered.has(p.id));
+  const freeAgents = players.filter((p) => !rostered.has(p.id) && p.status !== "released");
   const myRoster = players.filter((p) => rostered.get(p.id) === teamId);
   const claims = (r3.data ?? []) as Claim[];
   const pending = claims.filter((c) => c.status === "pending");

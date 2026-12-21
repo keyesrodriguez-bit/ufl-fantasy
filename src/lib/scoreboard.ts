@@ -1,9 +1,10 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { GAME_MS, weekPhase } from "@/lib/week-phase";
 import { PLAYER_SELECT, SLOTS, type League, type Player, type Slot } from "@/lib/league";
 
 export type BoardPlayer = Player & { ufl_team_id: number | null };
-export type LineupRow = { slot: Slot; player?: BoardPlayer; points: number; status: "final" | "played" | "upcoming" | "none"; kickoff?: string };
+export type LineupRow = { slot: Slot; player?: BoardPlayer; points: number; status: "final" | "played" | "awaiting" | "upcoming" | "none"; kickoff?: string };
 export type BoardMatchup = {
   id: number;
   home_team_id: string;
@@ -66,6 +67,13 @@ export async function getWeekBoard(league: League, week: number) {
 
   const isFinal = !!sw?.is_final;
   const now = Date.now();
+  // Who has a box score this week? A started game with no stats yet is "awaiting", not a real 0.
+  const { data: statRows, error: e6 } = ids.length
+    ? await supabase.from("player_week_stats").select("player_id").eq("season", league.season).eq("week", week).in("player_id", ids)
+    : { data: [] as { player_id: number }[], error: null };
+  if (e6) throw new Error(e6.message);
+  const hasStats = new Set((statRows ?? []).map((r) => r.player_id));
+  const doneTeams = new Set((games ?? []).filter((g) => g.is_final).flatMap((g) => [g.home_team_id, g.away_team_id]));
   const kickoffByUflTeam = new Map<number, string>();
   for (const g of games ?? []) {
     kickoffByUflTeam.set(g.home_team_id, g.kickoff_at);
@@ -84,7 +92,9 @@ export async function getWeekBoard(league: League, week: number) {
           : kickoff && new Date(kickoff).getTime() > now
             ? "upcoming"
             : kickoff
-              ? "played"
+              ? hasStats.has(player.id) || doneTeams.has(player.ufl_team_id!)
+                ? "played"
+                : "awaiting"
               : "none";
       return { slot, player, points: r ? Number(r.points) : 0, status, kickoff };
     });
@@ -113,6 +123,8 @@ export async function getWeekBoard(league: League, week: number) {
   };
   const anyStarted = (games ?? []).some((g) => new Date(g.kickoff_at).getTime() <= now) || rows.some((r) => Number(r.points) !== 0);
 
+  const phase = weekPhase(isFinal, anyStarted, games ?? [], now);
+
   // Real UFL games this week, for the broadcast ticker.
   const ticker = (games ?? []).map((g) => {
     const a = g.away?.abbrev ?? "?";
@@ -124,12 +136,12 @@ export async function getWeekBoard(league: League, week: number) {
       home: h,
       away: a,
       kickoff_at: g.kickoff_at as string,
-      tag: final ? "Final" : new Date(g.kickoff_at).getTime() <= now ? "In play" : shortKickoff(g.kickoff_at),
+      tag: final ? "Final" : new Date(g.kickoff_at).getTime() <= now - GAME_MS ? "Awaiting stats" : new Date(g.kickoff_at).getTime() <= now ? "In play" : shortKickoff(g.kickoff_at),
       text: final ? `${a} ${g.away_score} · ${h} ${g.home_score}` : `${a} @ ${h}`,
     };
   });
 
-  return { week, isFinal, anyStarted, matchups: board, lineup, leftToPlay, nextKickoff, ticker };
+  return { week, isFinal, phase, matchups: board, lineup, leftToPlay, nextKickoff, ticker };
 }
 
 export async function getCurrentWeek(leagueId: string): Promise<number> {

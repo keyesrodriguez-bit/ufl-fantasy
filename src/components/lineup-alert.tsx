@@ -29,10 +29,10 @@ export function LineupAlert({
     slots,
     players,
     (id) => !!byId.get(id)?.kickoff,
-    (id) => byId.get(id)?.status === "played",
+    (id) => ["played", "awaiting"].includes(byId.get(id)?.status ?? ""),
   );
   // An empty slot only matters while someone could still fill it; past the last kickoff it's moot.
-  if (issues.length === 0 || rows.every((r) => r.status === "played" || r.status === "final")) return null;
+  if (issues.length === 0 || rows.every((r) => r.status === "played" || r.status === "awaiting" || r.status === "final")) return null;
   return (
     <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card border border-warn/40 bg-warn-soft px-4 py-3">
       <div className="min-w-0 text-sm text-warn">

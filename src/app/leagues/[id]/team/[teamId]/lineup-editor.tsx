@@ -135,7 +135,7 @@ export function LineupEditor({
     return { ...m, text: `${m.text} · ${seasonAvg[p.id].toFixed(1)}/g${posRanks[p.id] ? ` · ${posRanks[p.id]}` : ""}${projText}` };
   };
   const baseMeta = (p: Player) => {
-    const team = p.ufl_team?.abbrev ?? "FA";
+    const team = p.status === "released" ? "Released" : (p.ufl_team?.abbrev ?? "FA");
     if (former.has(p.id)) return { text: `${team} · No longer on roster`, locked: true };
     if (locked.has(p.id)) return { text: `${team} · Locked`, locked: true };
     if (kickoffs[p.id]) return { text: `${team} · ${kickoffLabel(kickoffs[p.id])}`, locked: false };
@@ -163,13 +163,13 @@ export function LineupEditor({
                 type="button"
                 onClick={applyBest}
                 disabled={!suggestionDiffers || pending}
-                title="Starts your highest points-per-game players who have a game this week. Locked players stay put. Review, then save."
+                title="Starts your highest-projected players who have a game this week. Locked players stay put. Review, then save."
                 className="-mt-1 mb-2 inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-semibold text-ink hover:bg-ground disabled:opacity-45"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
                   <path d="M13 2L3 14h9l-1 8 10-12h-9z" />
                 </svg>
-                {suggestionDiffers ? "Best lineup (by PPG)" : "Best lineup is set"}
+                {suggestionDiffers ? "Best projected lineup" : "Best lineup is set"}
               </button>
             )}
           </div>

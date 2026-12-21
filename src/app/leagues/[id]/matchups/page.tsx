@@ -90,7 +90,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
       </div>
     );
   };
-  const status = board.isFinal ? "final" : board.anyStarted ? "live" : "upcoming";
+  const status = board.phase;
   const stageLabel = (isPlayoff: boolean) =>
     isPlayoff ? (week === 10 || teams.length < 6 ? "Championship" : "Semifinal") : "Regular season";
 
@@ -210,9 +210,9 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
 
       {!board.isFinal && sorted.length > 0 && (
         <p className="mt-5 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <StatusPill tone={status === "live" ? "live" : "muted"}>{status === "live" ? "Provisional" : "Not started"}</StatusPill>
-          Scores update as the commissioner enters box scores, and lock in when the week is finalized. Projections = points so far
-          plus the model&apos;s projection for each starter still to play (recent games, matchup, betting line, game-day
+          <StatusPill tone={status === "live" ? "live" : "muted"}>{status === "upcoming" ? "Not started" : "Provisional"}</StatusPill>
+          Box scores come in automatically a few hours after each game, and scores lock in when the week is finalized. Projections = points so far
+          plus the model&apos;s projection for each starter with no box score yet (recent games, matchup, betting line, game-day
           wind and rain, and whether he played last week); win chance comes from those.
         </p>
       )}

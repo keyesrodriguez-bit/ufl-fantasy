@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const root = new URL("../", import.meta.url);
 const read = (f) => readFileSync(new URL(f, root), "utf8");
 
-// Order matters. 007 (pg_cron schedule) is skipped: the stub already has the job row.
+// Order matters. 007 and 021b (pg_cron schedules) are skipped: pg_cron/pg_net only exist on Supabase.
 export const MIGRATIONS = [
   "supabase/schema-v2.sql",
   "supabase/policies-and-seed.sql",
@@ -31,6 +31,9 @@ export const MIGRATIONS = [
   "supabase/017-push-keys-fix.sql",
   "supabase/018-late-draft-scores.sql",
   "supabase/019-usage-stats.sql",
+  "supabase/020-waiver-carryover-and-privacy.sql",
+  "supabase/021-automatic-scoring.sql",
+  "supabase/022-draft-clock-queue-autopick.sql",
 ];
 
 export function guardUrl(url) {
