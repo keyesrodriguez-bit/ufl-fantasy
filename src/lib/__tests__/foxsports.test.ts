@@ -40,7 +40,9 @@ describe("parseFoxBoxScore", () => {
     expect(clb.players["Tay Martin"]).toEqual({ rec: 7, targets: 8, rec_yds: 86 });
     expect(clb.dst).toEqual({ sacks: 4, def_int: 0, def_td: 0, fumble_rec: 0 });
     // Three made FGs: buckets are left to the admin (box score has only the longest).
-    expect(clb.notes.some((n) => /made 3 field goals/.test(n))).toBe(true);
+    // Longest was 37, so all three were 0–39: no hand entry needed.
+    expect(clb.players["Ryan Coe"].fg_0_39).toBe(3);
+    expect(clb.notes.some((n) => /field goals/.test(n))).toBe(false);
 
     const orl = side(90, "Storm");
     expect(orl.players["Jack Plummer"]).toMatchObject({ pass_cmp: 17, pass_att: 22, pass_yds: 240, pass_td: 1 });

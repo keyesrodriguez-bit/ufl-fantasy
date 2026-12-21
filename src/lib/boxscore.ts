@@ -149,6 +149,8 @@ export function extract(team: Section[], opp: Section[]): Extracted {
           if (fg.made === 1) {
             const long = num(c("LONG"));
             add(r.name, long >= 60 ? "fg_60_plus" : long >= 50 ? "fg_50_59" : long >= 40 ? "fg_40_49" : "fg_0_39", 1);
+          } else if (fg.made > 1 && num(c("LONG")) > 0 && num(c("LONG")) < 40) {
+            add(r.name, "fg_0_39", fg.made); // the longest was under 40, so they all were
           } else if (fg.made > 1) {
             const long = num(c("LONG"));
             notes.push(`${r.name} made ${fg.made} field goals (longest ${long}). Enter the distance buckets by hand; only misses and PATs were filled.`);
