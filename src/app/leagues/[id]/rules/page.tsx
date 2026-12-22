@@ -166,7 +166,8 @@ async function RulesContent({ params }: { params: Props["params"] }) {
         <H2>Waivers (adding players)</H2>
         <List
           items={[
-            <>Every add is a waiver claim. Rank as many claims as you like, each with an optional player to drop.</>,
+            <>Every add is a waiver claim. Tap Claim, then pick who to drop from your team (optional if you have room). Rank as many claims as you like.</>,
+            <>Your open claims and trade offers are all on the Pending moves page, linked from your team.</>,
             <>
               Claims run <span className="font-semibold">Wed, Thu and Fri at 9 AM ET</span>, in rounds: each round, every
               team in priority order gets its best claim that&apos;s still possible.

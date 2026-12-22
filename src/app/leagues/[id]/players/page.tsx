@@ -9,7 +9,10 @@ import { ActionForm } from "@/components/action-form";
 import { Card, H2, Loading, Page, btnGhost, chip } from "@/components/ui";
 import { runWaiversNow } from "../../actions";
 import { getSeasonPoints } from "@/lib/scoreboard";
-import { FreeAgents, MyClaims, type Claim } from "./waiver-ui";
+import { getMoveCounts } from "@/lib/moves-server";
+import { PendingMovesLink } from "@/components/pending-moves-link";
+import { FreeAgents } from "./waiver-ui";
+import { CLAIM_SELECT, ClaimResults, type Claim } from "../moves/claim-results";
 import { PlayerRankings } from "./rankings";
 import { rankPlayers } from "@/lib/rankings";
 import { getActivity } from "@/lib/activity-server";
@@ -44,18 +47,21 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
   if (e0) throw new Error(e0.message);
   const week = (cur as number) ?? 1;
 
-  const [r1, r2, r3, r4, activity, seasonPts] = await Promise.all([
+  const [r1, r2, r3, r4, activity, seasonPts, counts] = await Promise.all([
     supabase.from("players").select(PLAYER_SELECT).eq("season", league.season).order("full_name").returns<Player[]>(),
     supabase.from("roster_spots").select("player_id, fantasy_team_id").eq("league_id", id),
     supabase
       .from("waiver_claims")
-      .select("id, add_player_id, drop_player_id, team_rank, status, note, week")
+      .select(CLAIM_SELECT)
       .eq("fantasy_team_id", teamId ?? "")
+      .neq("status", "pending")
       .order("week", { ascending: false })
-      .order("team_rank"),
+      .order("team_rank")
+      .limit(8),
     supabase.from("waiver_priority").select("fantasy_team_id, priority").eq("league_id", id).eq("week", week).order("priority"),
     getActivity(id, 8),
     getSeasonPoints(id),
+    getMoveCounts(id, teamId ? [teamId] : []),
   ]);
   const err = r1.error ?? r2.error ?? r3.error ?? r4.error;
   if (err) throw new Error(err.message);
@@ -63,10 +69,8 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
   const players = r1.data ?? [];
   const rostered = new Map((r2.data ?? []).map((r) => [r.player_id, r.fantasy_team_id]));
   const freeAgents = players.filter((p) => !rostered.has(p.id) && p.status !== "released");
-  const myRoster = players.filter((p) => rostered.get(p.id) === teamId);
-  const claims = (r3.data ?? []) as Claim[];
-  const pending = claims.filter((c) => c.status === "pending");
-  const recentResults = claims.filter((c) => c.status !== "pending").slice(0, 8);
+  const claimResults = (r3.data ?? []) as Claim[];
+  const playerNames = new Map(players.map((p) => [p.id, `${p.full_name} (${p.position})`]));
   const teamName = (tid: string | null) => teams.find((t) => t.id === tid)?.name ?? "?";
   const view = sp.view === "rankings" ? "rankings" : "waivers";
   const ranks = rankPlayers(players, seasonPts);
@@ -111,6 +115,8 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
             </div>
           )}
 
+          {teamId && <PendingMovesLink leagueId={id} teamId={teamId} counts={counts[teamId]} />}
+
           <Card className="mb-5">
             <H2
               aside={
@@ -152,24 +158,15 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
             </details>
           </Card>
 
-          {teamId && (
-            <MyClaims
-              leagueId={id}
-              pending={pending}
-              recent={recentResults}
-              names={Object.fromEntries(players.map((p) => [p.id, `${p.full_name} (${p.position})`]))}
-            />
-          )}
+          <ClaimResults claims={claimResults} name={(pid) => playerNames.get(pid) ?? "Unknown player"} />
 
           {teamId && (
             <FreeAgents
               leagueId={id}
               teamId={teamId}
               freeAgents={freeAgents}
-              myRoster={myRoster}
               season={seasonPts}
               ranks={ranks}
-              limits={league.settings}
               initialQuery={typeof sp.q === "string" ? sp.q.slice(0, 60) : ""}
             />
           )}

@@ -174,14 +174,12 @@ export async function dropPlayer(leagueId: string, teamId: string, playerId: num
   return { ok: "Dropped. He's now available on waivers." };
 }
 
-export async function submitClaim(_p: ActionResult, fd: FormData): Promise<ActionResult> {
-  const leagueId = str(fd, "league_id");
-  const drop = str(fd, "drop_player_id");
+export async function submitClaim(leagueId: string, teamId: string, addId: number, dropId: number | null): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.rpc("submit_claim", {
-    p_team: str(fd, "team_id"),
-    p_add: Number(str(fd, "add_player_id")),
-    p_drop: drop ? Number(drop) : null,
+    p_team: teamId,
+    p_add: addId,
+    p_drop: dropId,
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");

@@ -126,13 +126,15 @@ export function TradeBuilder({ leagueId, myTeams, otherTeams, initialFrom, initi
     setMsg(null);
     start(async () => {
       const res = await proposeTrade(leagueId, from, to, [...give], [...get], note);
-      setMsg(res);
-      if (res && !res.error) {
-        setGive(new Set());
-        setGet(new Set());
-        setNote("");
+      if (res?.error) {
+        setMsg(res);
+        router.refresh();
+        return;
       }
-      router.refresh();
+      setGive(new Set());
+      setGet(new Set());
+      setNote("");
+      router.push(`/leagues/${leagueId}/moves?team=${from}&sent=trade`);
     });
   };
   if (!mine) return <p className="text-sm text-muted">You don&apos;t have a team in this league.</p>;

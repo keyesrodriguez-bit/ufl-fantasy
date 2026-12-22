@@ -15,6 +15,8 @@ import { ActivityFeed } from "@/components/activity-feed";
 import { CLOCK_CHOICES } from "@/lib/draft-clock";
 import { ActionForm } from "@/components/action-form";
 import { LeagueTabs } from "@/components/league-tabs";
+import { PendingMovesLink } from "@/components/pending-moves-link";
+import { getMoveCounts } from "@/lib/moves-server";
 import { Card, H1, H2, Loading, Page, StatusPill, btn, btnDanger, btnGhost, fmt, input, label } from "@/components/ui";
 import { addUnclaimedTeam, removeTeam, renameTeam, startDraft } from "../actions";
 
@@ -122,6 +124,8 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
   }
   const activity = inSeason ? await getActivity(id, 6) : null;
   // Trade offers waiting on one of the viewer's teams (RLS shows only offers they're part of).
+  const movesTeam = myTeam?.id ?? mine[0];
+  const moveCounts = inSeason && movesTeam ? (await getMoveCounts(id, [movesTeam]))[movesTeam] : null;
   let incomingOffers = 0;
   if (inSeason && mine.length) {
     const supabase = await createClient();
@@ -174,6 +178,8 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
           </Link>
         </div>
       )}
+
+      {moveCounts && <PendingMovesLink leagueId={league.id} teamId={movesTeam} counts={moveCounts} />}
 
       {/* Before / during the draft: the one thing to do next. */}
       {league.draft_status === "not_started" && (

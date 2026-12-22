@@ -3,12 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { requireProfile } from "@/lib/auth";
-import { getLeague, manageableTeamIds, PLAYER_SELECT, teamOwnerLabel, type Player } from "@/lib/league";
-import { BackLink, Card, H1, Loading, Page, WeekStepper } from "@/components/ui";
+import { getLeague, manageableTeamIds, PLAYER_SELECT, SLOTS, teamOwnerLabel, type Player } from "@/lib/league";
+import { BackLink, Card, H1, Loading, Page, WeekStepper, btnGhost } from "@/components/ui";
 import { LeagueTabs } from "@/components/league-tabs";
 import { TeamSwitcher } from "@/components/team-switcher";
 import { weekContext } from "@/lib/week";
 import { LineupEditor } from "./lineup-editor";
+import { DropPicker, type PickerPlayer } from "./drop-picker";
+import { getMoveCounts } from "@/lib/moves-server";
+import { PendingMovesLink } from "@/components/pending-moves-link";
 import { getSeasonPoints } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
 import { rosterAt, type Tx } from "@/lib/coach";
@@ -136,6 +139,59 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   const proj = Object.fromEntries(
     players.filter((p) => model[p.id]).map((p) => [p.id, { mean: model[p.id].mean, floor: model[p.id].floor, ceiling: model[p.id].ceiling }]),
   );
+
+  // Coming from "Claim" on a free agent: show the whole team and ask who to drop.
+  const claimId = Number(sp.claim);
+  if (canEdit && Number.isInteger(claimId) && claimId > 0) {
+    const [{ data: add, error: ae }, { data: taken, error: xe }] = await Promise.all([
+      supabase.from("players").select(PLAYER_SELECT).eq("id", claimId).eq("season", league.season).neq("status", "released").returns<Player[]>().maybeSingle(),
+      supabase.from("roster_spots").select("player_id").eq("league_id", id).eq("player_id", claimId),
+    ]);
+    if (ae ?? xe) throw new Error(`Couldn't load that player: ${(ae ?? xe)!.message}`);
+    const locked = new Set(lockedIds);
+    const pick = (p: Player): PickerPlayer => ({
+      id: p.id,
+      name: p.full_name,
+      position: p.position,
+      meta: [p.status === "released" ? "Released" : (p.ufl_team?.abbrev ?? "FA"), ranks[p.id]?.label, model[p.id] && `Proj ${model[p.id].mean.toFixed(1)}`].filter(Boolean).join(" · "),
+      ppg: seasonPts[p.id]?.avg ?? null,
+      locked: locked.has(p.id),
+    });
+    // The roster as it is now, which is what the claim will be checked against.
+    const now = [...current].sort((a, b) => order[a.position] - order[b.position] || a.full_name.localeCompare(b.full_name));
+    const starters = SLOTS.flatMap((s) => {
+      const p = now.find((x) => x.id === slots[s]);
+      return p ? [{ slot: s.replace(/\d/, ""), player: pick(p) }] : [];
+    });
+    const starting = new Set(starters.map((s) => s.player.id));
+    return (
+      <>
+        <BackLink href={`/leagues/${id}/players?team=${teamId}`}>Players</BackLink>
+        <H1 sub="Pick a player to drop from your team.">{team.name}</H1>
+        <LeagueTabs leagueId={id} active="team" myTeamId={myTeam?.id} drafted />
+        {!add || (taken ?? []).length > 0 ? (
+          <Card>
+            <p className="text-sm">{add ? `${add.full_name} is already on a roster, so you can't claim him.` : "That player isn't available to claim."}</p>
+            <Link href={`/leagues/${id}/players?team=${teamId}`} className={`${btnGhost} mt-3`}>
+              Back to free agents
+            </Link>
+          </Card>
+        ) : (
+          <DropPicker
+            key={`${teamId}-${claimId}`}
+            leagueId={id}
+            teamId={teamId}
+            add={pick(add)}
+            starters={starters}
+            bench={now.filter((p) => !starting.has(p.id)).map(pick)}
+            limits={league.settings}
+          />
+        )}
+      </>
+    );
+  }
+  const moveCounts = canEdit ? (await getMoveCounts(id, [teamId]))[teamId] : null;
+
   return (
     <>
       {!isMine && <BackLink href={`/leagues/${id}`}>{league.name}</BackLink>}
@@ -200,6 +256,8 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           </Link>
         )}
       </div>
+
+      {moveCounts && <PendingMovesLink leagueId={id} teamId={teamId} counts={moveCounts} />}
 
       {league.draft_status !== "done" ? (
         <Card>

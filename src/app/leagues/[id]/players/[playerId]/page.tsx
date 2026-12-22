@@ -193,7 +193,7 @@ async function PlayerContent({ params }: Pick<Props, "params">) {
         )}
         {!owner && league.draft_status === "done" && (
           <div className="mt-3">
-            <Link href={`/leagues/${id}/players?q=${encodeURIComponent(player.full_name)}`} className={btn}>
+            <Link href={myTeam ? `/leagues/${id}/team/${myTeam.id}?claim=${pid}` : `/leagues/${id}/players?q=${encodeURIComponent(player.full_name)}`} className={btn}>
               Put in a waiver claim
             </Link>
           </div>

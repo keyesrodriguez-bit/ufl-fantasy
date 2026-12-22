@@ -6,9 +6,12 @@ import { requireProfile } from "@/lib/auth";
 import { getLeague, manageableTeamIds, PLAYER_SELECT, type Player } from "@/lib/league";
 import { getSeasonPoints } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
+import { getMoveCounts } from "@/lib/moves-server";
 import { LeagueTabs } from "@/components/league-tabs";
+import { PendingMovesLink } from "@/components/pending-moves-link";
 import { BackLink, Card, H1, H2, Loading, Page, PosBadge, StatusPill } from "@/components/ui";
-import { BlockToggles, OfferActions, ProposeLink, TradeBuilder, type TPlayer, type TTeam } from "./trade-ui";
+import { OFFER_SELECT, OfferCard, type Offer } from "./offer-card";
+import { BlockToggles, ProposeLink, TradeBuilder, type TPlayer, type TTeam } from "./trade-ui";
 
 type Props = PageProps<"/leagues/[id]/trades">;
 
@@ -21,30 +24,6 @@ export default function TradesPage(props: Props) {
     </Page>
   );
 }
-
-type Offer = {
-  id: number;
-  from_team_id: string;
-  to_team_id: string;
-  give_players: number[];
-  get_players: number[];
-  message: string | null;
-  status: string;
-  note: string | null;
-  created_at: string;
-  responded_at: string | null;
-};
-
-const STATUS_TONE: Record<string, "brand" | "muted" | "danger" | "warn" | "final"> = {
-  accepted: "final",
-  rejected: "danger",
-  cancelled: "muted",
-  vetoed: "warn",
-  failed: "muted",
-};
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 async function TradesContent({ params, searchParams }: Pick<Props, "params" | "searchParams">) {
   const { id } = await params;
@@ -71,7 +50,8 @@ async function TradesContent({ params, searchParams }: Pick<Props, "params" | "s
   }
 
   const supabase = await createClient();
-  const [spots, offers, season, pool] = await Promise.all([
+  const actingTeam = myTeam?.id ?? manageable[0];
+  const [spots, offers, season, pool, counts] = await Promise.all([
     supabase
       .from("roster_spots")
       .select(`fantasy_team_id, on_block, player:players!roster_spots_player_id_fkey(${PLAYER_SELECT})`)
@@ -79,13 +59,14 @@ async function TradesContent({ params, searchParams }: Pick<Props, "params" | "s
       .returns<{ fantasy_team_id: string; on_block: boolean; player: Player }[]>(),
     supabase
       .from("trade_offers")
-      .select("id, from_team_id, to_team_id, give_players, get_players, message, status, note, created_at, responded_at")
+      .select(OFFER_SELECT)
       .eq("league_id", id)
       .order("id", { ascending: false })
       .limit(60)
       .returns<Offer[]>(),
     getSeasonPoints(id),
     supabase.from("players").select("id, position, full_name").eq("season", league.season).neq("status", "released"),
+    getMoveCounts(id, actingTeam ? [actingTeam] : []),
   ]);
   const err = spots.error ?? offers.error ?? pool.error;
   if (err) throw new Error(`Couldn't load trades: ${err.message}`);
@@ -125,56 +106,17 @@ async function TradesContent({ params, searchParams }: Pick<Props, "params" | "s
   const myTTeams = tTeams.filter((t) => manageable.includes(t.id));
   const getParam = Number(sp.get);
 
-  const PlayerRow = ({ pid }: { pid: number }) => {
-    const p = playerById.get(pid);
-    return (
-      <li className="flex min-w-0 items-center gap-2 text-sm">
-        {p && <PosBadge pos={p.position} />}
-        <Link href={`/leagues/${id}/players/${pid}`} className="truncate font-semibold hover:underline">
-          {p?.name ?? "Unknown player"}
-        </Link>
-        {p && <span className="shrink-0 text-xs text-muted">{[p.abbrev, p.rank].filter(Boolean).join(" · ")}</span>}
-      </li>
-    );
-  };
-  const Side = ({ title, ids }: { title: string; ids: number[] }) => (
-    <div className="min-w-0">
-      <div className="mb-1 text-xs text-muted">{title}</div>
-      <ul className="space-y-1">{ids.length ? ids.map((pid) => <PlayerRow key={pid} pid={pid} />) : <li className="text-sm text-muted">Nothing</li>}</ul>
-    </div>
+  const card = (o: Offer, mode?: "incoming" | "outgoing" | "commish") => (
+    <OfferCard
+      key={o.id}
+      leagueId={id}
+      offer={o}
+      mode={mode}
+      viewAs={manageable.includes(o.to_team_id) && !manageable.includes(o.from_team_id) ? o.to_team_id : undefined}
+      teamName={teamName}
+      players={playerById}
+    />
   );
-  const OfferCard = ({ o, mode }: { o: Offer; mode?: "incoming" | "outgoing" | "commish" }) => {
-    const viewerIsTo = manageable.includes(o.to_team_id) && !manageable.includes(o.from_team_id);
-    return (
-      <li className="rounded-card border border-line-soft p-3">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-sm font-semibold">
-            {teamName(o.from_team_id)} <span className="text-muted">→</span> {teamName(o.to_team_id)}
-          </div>
-          <div className="flex items-center gap-2 text-xs text-muted">
-            {o.status !== "pending" && <StatusPill tone={STATUS_TONE[o.status] ?? "muted"}>{o.status}</StatusPill>}
-            {when(o.responded_at ?? o.created_at)}
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {viewerIsTo ? (
-            <>
-              <Side title="You get" ids={o.give_players} />
-              <Side title="You send" ids={o.get_players} />
-            </>
-          ) : (
-            <>
-              <Side title={`${teamName(o.from_team_id)} sends`} ids={o.give_players} />
-              <Side title={`${teamName(o.to_team_id)} sends`} ids={o.get_players} />
-            </>
-          )}
-        </div>
-        {o.message && <p className="mt-2 rounded-md bg-ground px-3 py-2 text-sm italic">&ldquo;{o.message}&rdquo;</p>}
-        {o.status !== "pending" && o.note && o.status !== "accepted" && <p className="mt-2 text-xs text-muted">{o.note}</p>}
-        {mode && <OfferActions leagueId={id} offerId={o.id} mode={mode} />}
-      </li>
-    );
-  };
 
   return (
     <>
@@ -182,13 +124,13 @@ async function TradesContent({ params, searchParams }: Pick<Props, "params" | "s
       <H1 sub="Send offers, answer them, and see who's on the block.">Trades</H1>
       <LeagueTabs leagueId={id} active="overview" myTeamId={myTeam?.id} drafted />
 
+      {actingTeam && <PendingMovesLink leagueId={id} teamId={actingTeam} counts={counts[actingTeam]} />}
+
       {incoming.length > 0 && (
         <Card className="mb-5">
           <H2 aside={<StatusPill tone="live">{incoming.length} new</StatusPill>}>Offers for you</H2>
           <ul className="space-y-3">
-            {incoming.map((o) => (
-              <OfferCard key={o.id} o={o} mode="incoming" />
-            ))}
+            {incoming.map((o) => card(o, "incoming"))}
           </ul>
         </Card>
       )}
@@ -212,9 +154,7 @@ async function TradesContent({ params, searchParams }: Pick<Props, "params" | "s
         <Card className="mb-5">
           <H2>Your offers</H2>
           <ul className="space-y-3">
-            {outgoing.map((o) => (
-              <OfferCard key={o.id} o={o} mode={manageable.includes(o.to_team_id) ? undefined : "outgoing"} />
-            ))}
+            {outgoing.map((o) => card(o, manageable.includes(o.to_team_id) ? undefined : "outgoing"))}
           </ul>
         </Card>
       )}
@@ -223,9 +163,7 @@ async function TradesContent({ params, searchParams }: Pick<Props, "params" | "s
         <Card className="mb-5">
           <H2 aside={<span className="text-xs text-muted">Only you see these</span>}>Open offers in the league</H2>
           <ul className="space-y-3">
-            {othersPending.map((o) => (
-              <OfferCard key={o.id} o={o} mode="commish" />
-            ))}
+            {othersPending.map((o) => card(o, "commish"))}
           </ul>
         </Card>
       )}
@@ -268,9 +206,7 @@ async function TradesContent({ params, searchParams }: Pick<Props, "params" | "s
         <Card className="mb-5">
           <H2>Recent offers</H2>
           <ul className="space-y-3">
-            {history.map((o) => (
-              <OfferCard key={o.id} o={o} />
-            ))}
+            {history.map((o) => card(o))}
           </ul>
         </Card>
       )}
