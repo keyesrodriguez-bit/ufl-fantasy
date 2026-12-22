@@ -3,6 +3,8 @@
 // Admin: UFL games, box-score entry, and finalizing weeks.
 // The database enforces admin-only writes (RLS + is_admin() checks in RPCs).
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { sendDuePushesQuietly } from "@/lib/push";
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth";
 import { easternLocalToIso, formatEastern } from "@/lib/time";
@@ -130,6 +132,7 @@ export async function finalizeWeek(_p: ActionResult, fd: FormData): Promise<Acti
   const { data, error } = await supabase.rpc("finalize_week", { p_season: season, p_week: week });
   if (error) return { error: error.message };
   revalidatePath("/", "layout");
+  after(sendDuePushesQuietly); // finalizing late runs the week's waiver claims
   return {
     ok: `Week ${week} is final in ${data} league${data === 1 ? "" : "s"}. Scores are locked in, standings and waiver order updated${week === 8 ? ", and playoffs are set" : week === 9 ? ", and the championship is set" : ""}.`,
   };

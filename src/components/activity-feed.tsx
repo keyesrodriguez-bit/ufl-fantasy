@@ -48,7 +48,7 @@ export function ActivityFeed({
           <div className="mb-1 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <span className={`shrink-0 rounded-sm px-1.5 py-0.5 font-display text-[11px] font-bold uppercase tracking-[0.08em] ${TAG[e.kind].cls}`}>
-                {TAG[e.kind].label}
+                {e.kind === "claim" && e.free ? "Free agent" : TAG[e.kind].label}
               </span>
               <span className="truncate text-sm font-semibold">
                 {e.kind === "trade"

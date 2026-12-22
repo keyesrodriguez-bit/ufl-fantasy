@@ -1,8 +1,9 @@
 // League activity feed: turns the raw `transactions` log into readable events.
 // Pure (no DB) so it can be unit-tested.
 //
-// A waiver claim with a drop is logged as two rows (drop with via:"waiver", then
-// waiver_add, same team, consecutive ids). They're shown as one "claim" event.
+// Adding a player with a drop is logged as two rows (drop with via:"waiver" or "free_agent",
+// then waiver_add, same team, consecutive ids). They're shown as one "claim" event; `free` =
+// a free agent added without a claim.
 
 export type ActivityTx = {
   id: number;
@@ -14,7 +15,7 @@ export type ActivityTx = {
 };
 
 export type ActivityEvent =
-  | { kind: "claim"; id: number; at: string; week: number | null; teamId: string; add: number; drop: number | null }
+  | { kind: "claim"; id: number; at: string; week: number | null; teamId: string; add: number; drop: number | null; free: boolean }
   | { kind: "drop"; id: number; at: string; week: number | null; teamId: string; drop: number }
   | { kind: "trade"; id: number; at: string; week: number | null; teamA: string; teamB: string; gave: number[]; got: number[]; viaOffer: boolean }
   | { kind: "draft"; id: number; at: string; week: null; picks: number };
@@ -40,16 +41,16 @@ export function buildFeed(txs: ActivityTx[]): ActivityEvent[] {
       lastDraft = t;
       continue;
     }
-    if (t.type === "drop" && t.details?.via === "waiver" && t.fantasy_team_id && t.player_id) {
+    if (t.type === "drop" && (t.details?.via === "waiver" || t.details?.via === "free_agent") && t.fantasy_team_id && t.player_id) {
       const next = sorted[i + 1];
       if (next && next.type === "waiver_add" && next.fantasy_team_id === t.fantasy_team_id && next.player_id) {
         used.add(next.id);
-        out.push({ kind: "claim", id: next.id, at: next.created_at, week: weekOf(next), teamId: t.fantasy_team_id, add: next.player_id, drop: t.player_id });
+        out.push({ kind: "claim", id: next.id, at: next.created_at, week: weekOf(next), teamId: t.fantasy_team_id, add: next.player_id, drop: t.player_id, free: next.details?.via === "free_agent" });
         continue;
       }
     }
     if (t.type === "waiver_add" && t.fantasy_team_id && t.player_id) {
-      out.push({ kind: "claim", id: t.id, at: t.created_at, week: weekOf(t), teamId: t.fantasy_team_id, add: t.player_id, drop: null });
+      out.push({ kind: "claim", id: t.id, at: t.created_at, week: weekOf(t), teamId: t.fantasy_team_id, add: t.player_id, drop: null, free: t.details?.via === "free_agent" });
     } else if (t.type === "drop" && t.fantasy_team_id && t.player_id) {
       out.push({ kind: "drop", id: t.id, at: t.created_at, week: weekOf(t), teamId: t.fantasy_team_id, drop: t.player_id });
     } else if (t.type === "trade" && t.details?.team_a && t.details?.team_b) {

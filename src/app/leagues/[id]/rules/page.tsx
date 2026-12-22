@@ -102,7 +102,7 @@ async function RulesContent({ params }: { params: Props["params"] }) {
             <>
               Weeks 1–{reg} are the regular season; weeks {reg + 1}–{weeks} are the playoffs ({po.who.toLowerCase()} teams).
             </>,
-            <>Set your lineup before each player&apos;s game kicks off. Adds go through waivers, worst team first.</>,
+            <>Set your lineup before each player&apos;s game kicks off. Free agents can be added any time; players who already played go through waivers, worst team first.</>,
             <>Scores are live during the week and become official when the commissioner finalizes it (usually Mon or Tue).</>,
           ]}
         />
@@ -130,7 +130,7 @@ async function RulesContent({ params }: { params: Props["params"] }) {
               <span className="font-semibold">{s.roster_size} players</span> max. Most of any one position you can have:{" "}
               <span className="font-semibold">{maxText}</span>.
             </>,
-            <>The UFL has no bye weeks, so you never need a backup QB, K or DST. If one gets hurt, drop him and claim a replacement.</>,
+            <>The UFL has no bye weeks, so you never need a backup QB, K or DST. If one gets hurt, drop him and add a replacement.</>,
             <>An empty lineup slot scores 0.</>,
           ]}
         />
@@ -163,21 +163,31 @@ async function RulesContent({ params }: { params: Props["params"] }) {
       </Card>
 
       <Card className="mb-5">
-        <H2>Waivers (adding players)</H2>
+        <H2>Adding players (free agents and waivers)</H2>
         <List
           items={[
-            <>Every add is a waiver claim. Tap Claim, then pick who to drop from your team (optional if you have room). Rank as many claims as you like.</>,
+            <>
+              <span className="font-semibold">Free agents join your team right away</span>, first come, first served. Tap Add, then
+              pick who to drop (optional if you have room). You can&apos;t drop someone who already played that week.
+            </>,
+            <>
+              <span className="font-semibold">Once a player&apos;s game kicks off, he&apos;s on waivers</span> until Wednesday at 9 AM ET. Put in a
+              claim instead; rank as many as you like. If the week isn&apos;t final by then, its claims run as soon as it is.
+            </>,
+            <>
+              <span className="font-semibold">A player another team drops is on waivers for 24 hours.</span> Claims on him run when the 24 hours
+              are up. The team that dropped him can take him back.
+            </>,
             <>Your open claims and trade offers are all on the Pending moves page, linked from your team.</>,
             <>
-              Claims run <span className="font-semibold">Wed, Thu and Fri at 9 AM ET</span>, in rounds: each round, every
-              team in priority order gets its best claim that&apos;s still possible.
+              Claims run in rounds: each round, every team in priority order gets its best claim that&apos;s still possible.
             </>,
             <>
               <span className="font-semibold">Worst team picks first.</span> Ties go to the team with fewer points for. Week 1
               uses reverse draft order. Winning a claim doesn&apos;t move you to the back; the order only changes when standings
               update after each week.
             </>,
-            <>Claims that would break the roster limits are skipped. If a player in your claim has already played, the claim waits and runs after the week is final.</>,
+            <>Claims that would break the roster limits are skipped. If the player you&apos;re dropping has already played, the claim waits until the week is final.</>,
             <>Only you can see your claims until they run.</>,
             <>Drops happen right away (unless his game has started; then wait until the week is final).</>,
           ]}

@@ -1,13 +1,13 @@
 # Watches the live app. If a check fails, the run goes red and GitHub emails you
 # (Settings → Notifications → Actions: "Only notify for failed workflows").
 #  - daily: database reachable + waiver cron job present (also keeps Supabase awake)
-#  - Wed/Thu/Fri after the 13:00 UTC waiver run: waivers actually ran and succeeded
+#  - Wed after the 13:00 UTC waiver run: waivers actually ran and succeeded
 name: Health check
 
 on:
   schedule:
     - cron: "41 12 * * *"
-    - cron: "40 14 * * 3,4,5"
+    - cron: "40 14 * * 3"
   workflow_dispatch:
     inputs:
       expect_waivers:
@@ -25,14 +25,14 @@ jobs:
       - name: Check /api/health
         env:
           APP_URL: ${{ vars.APP_URL || 'https://ufl-fantasy.vercel.app' }}
-          EXPECT: ${{ (github.event.schedule == '40 14 * * 3,4,5' || inputs.expect_waivers) && 'waivers' || '' }}
+          EXPECT: ${{ (github.event.schedule == '40 14 * * 3' || inputs.expect_waivers) && 'waivers' || '' }}
         run: |
-          # GitHub can start scheduled runs hours late. If the Wed/Thu/Fri
+          # GitHub can start scheduled runs hours late. If the Wed
           # waiver check starts outside the 6 h window after the 13:00 UTC run
-          # (13:00–18:59 UTC, Wed–Fri), do a plain check instead of a false alarm.
+          # (13:00–18:59 UTC, Wed), do a plain check instead of a false alarm.
           if [ "${{ github.event_name }}" = "schedule" ] && [ "$EXPECT" = "waivers" ]; then
             hour=$((10#$(date -u +%H))); dow=$(date -u +%u)
-            if [ "$hour" -lt 13 ] || [ "$hour" -ge 19 ] || [ "$dow" -lt 3 ] || [ "$dow" -gt 5 ]; then
+            if [ "$hour" -lt 13 ] || [ "$hour" -ge 19 ] || [ "$dow" -ne 3 ]; then
               echo "::notice title=Late scheduled run::Started $(date -u '+%a %H:%M UTC'), outside the waiver window. Running a plain health check."
               EXPECT=""
             fi

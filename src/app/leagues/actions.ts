@@ -171,7 +171,7 @@ export async function dropPlayer(leagueId: string, teamId: string, playerId: num
   const { error } = await supabase.rpc("drop_player", { p_team: teamId, p_player: playerId });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
-  return { ok: "Dropped. He's now available on waivers." };
+  return { ok: "Dropped. Other teams can claim him for the next 24 hours." };
 }
 
 export async function submitClaim(leagueId: string, teamId: string, addId: number, dropId: number | null): Promise<ActionResult> {
@@ -183,7 +183,17 @@ export async function submitClaim(leagueId: string, teamId: string, addId: numbe
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath(`/leagues/${leagueId}`, "layout");
-  return { ok: "Claim submitted. Waivers run Wed, Thu and Fri at 9 AM ET." };
+  return { ok: "Claim submitted." };
+}
+
+/** Free agents join the team right away (no claim). */
+export async function addFreeAgent(leagueId: string, teamId: string, addId: number, dropId: number | null): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("add_free_agent", { p_team: teamId, p_add: addId, p_drop: dropId });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  notifyLater();
+  return { ok: "Added." };
 }
 
 export async function cancelClaim(leagueId: string, claimId: number): Promise<ActionResult> {

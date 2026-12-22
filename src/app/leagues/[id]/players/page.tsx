@@ -10,6 +10,8 @@ import { Card, H2, Loading, Page, btnGhost, chip } from "@/components/ui";
 import { runWaiversNow } from "../../actions";
 import { getSeasonPoints } from "@/lib/scoreboard";
 import { getMoveCounts } from "@/lib/moves-server";
+import { getWaiverWire } from "@/lib/waivers-server";
+import { waiverUntil } from "@/lib/waivers";
 import { PendingMovesLink } from "@/components/pending-moves-link";
 import { FreeAgents } from "./waiver-ui";
 import { CLAIM_SELECT, ClaimResults, type Claim } from "../moves/claim-results";
@@ -47,7 +49,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
   if (e0) throw new Error(e0.message);
   const week = (cur as number) ?? 1;
 
-  const [r1, r2, r3, r4, activity, seasonPts, counts] = await Promise.all([
+  const [r1, r2, r3, r4, activity, seasonPts, counts, wire] = await Promise.all([
     supabase.from("players").select(PLAYER_SELECT).eq("season", league.season).order("full_name").returns<Player[]>(),
     supabase.from("roster_spots").select("player_id, fantasy_team_id").eq("league_id", id),
     supabase
@@ -62,6 +64,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
     getActivity(id, 8),
     getSeasonPoints(id),
     getMoveCounts(id, teamId ? [teamId] : []),
+    getWaiverWire(id, teamId ?? null),
   ]);
   const err = r1.error ?? r2.error ?? r3.error ?? r4.error;
   if (err) throw new Error(err.message);
@@ -69,6 +72,8 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
   const players = r1.data ?? [];
   const rostered = new Map((r2.data ?? []).map((r) => [r.player_id, r.fantasy_team_id]));
   const freeAgents = players.filter((p) => !rostered.has(p.id) && p.status !== "released");
+  const now = new Date().getTime();
+  const onWaivers = Object.fromEntries(freeAgents.filter((p) => wire[p.id]).map((p) => [p.id, waiverUntil(wire[p.id], now)]));
   const claimResults = (r3.data ?? []) as Claim[];
   const playerNames = new Map(players.map((p) => [p.id, `${p.full_name} (${p.position})`]));
   const teamName = (tid: string | null) => teams.find((t) => t.id === tid)?.name ?? "?";
@@ -83,13 +88,13 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
 
       {league.draft_status !== "done" ? (
         <Card>
-          <p className="text-sm text-muted">Waivers open after the draft.</p>
+          <p className="text-sm text-muted">You can add players after the draft.</p>
         </Card>
       ) : (
         <>
           <nav aria-label="Players view" className="mb-4 flex gap-1">
             <Link href={viewHref("waivers")} aria-current={view === "waivers" ? "page" : undefined} className={chip(view === "waivers")}>
-              Waivers
+              Free agents
             </Link>
             <Link href={viewHref("rankings")} aria-current={view === "rankings" ? "page" : undefined} className={chip(view === "rankings")}>
               Rankings
@@ -145,15 +150,18 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
             </ol>
             <details className="group mt-3">
               <summary className="no-marker inline-flex min-h-9 cursor-pointer items-center gap-1 text-sm font-semibold text-brand">
-                How waivers work
+                How adding players works
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="transition-transform group-open:rotate-180" aria-hidden="true">
                   <path d="M6 9l6 6 6-6" />
                 </svg>
               </summary>
               <p className="mt-1 text-sm text-muted">
-                Every add is a waiver claim. Claims run <span className="font-semibold text-ink">Wed, Thu and Fri at 9 AM ET</span>.
-                The worst team picks first, and the order stays fixed all week. Rosters max out at 12 (QB 1, RB 4, WR 5,
-                TE 3, K 1, DST 1). A claim has to keep your roster inside those limits, so at a full position you can only drop someone who plays it.
+                <span className="font-semibold text-ink">Add</span> puts a free agent on your team right away.{" "}
+                <span className="font-semibold text-ink">Claim</span> is for players on waivers: anyone whose game this week has
+                started (claims run <span className="font-semibold text-ink">Wednesday at 9 AM ET</span>), and anyone another team
+                dropped in the last 24 hours (claims run when the 24 hours are up). The worst team picks first, and the order
+                stays fixed all week. Rosters max out at 12 (QB 1, RB 4, WR 5,
+                TE 3, K 1, DST 1). Every move has to keep your roster inside those limits, so at a full position you can only drop someone who plays it.
               </p>
             </details>
           </Card>
@@ -165,6 +173,7 @@ async function PlayersContent({ params, searchParams }: Pick<Props, "params" | "
               leagueId={id}
               teamId={teamId}
               freeAgents={freeAgents}
+              onWaivers={onWaivers}
               season={seasonPts}
               ranks={ranks}
               initialQuery={typeof sp.q === "string" ? sp.q.slice(0, 60) : ""}

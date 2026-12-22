@@ -14,11 +14,14 @@ export function PendingClaims({
   leagueId,
   claims,
   players,
+  runs,
   warnings,
 }: {
   leagueId: string;
   claims: Claim[];
   players: Record<number, ClaimPlayer>;
+  /** When each claim runs ("Wed 9 AM ET"), by claim id. */
+  runs: Record<number, string>;
   warnings: Record<number, string[]>;
 }) {
   const router = useRouter();
@@ -67,6 +70,7 @@ export function PendingClaims({
                 <div className="min-w-0 flex-1 space-y-1.5">
                   {line("Add", "text-ink", c.add_player_id)}
                   {line("Drop", "text-danger", c.drop_player_id)}
+                  {runs[c.id] && <p className="text-xs text-muted">Runs {runs[c.id]}</p>}
                 </div>
               </div>
               {[...(c.note ? [c.note] : []), ...(warnings[c.id] ?? [])].map((w) => (

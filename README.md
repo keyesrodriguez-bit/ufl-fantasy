@@ -20,7 +20,8 @@ npm run dev
 - `supabase/003-phase2-leagues-draft-lineups.sql`: league, draft, lineup and schedule logic (database functions)
 - `supabase/005-position-limits.sql`: per-position roster limits
 - `supabase/006-phase3-scoring-waivers-playoffs.sql`: scoring, finalize week, standings, waivers, drops, trades, playoffs
-- `supabase/007-waiver-schedule.sql`: automatic waiver runs Wed/Thu/Fri 9 AM ET (pg_cron)
+- `supabase/007-waiver-schedule.sql`: first waiver schedule (Wed/Thu/Fri), replaced by 023b
+- `supabase/023-free-agents-and-weekly-waivers.sql` + `023b-waiver-schedule.sql`: free agents added right away; waivers run Wed 9 AM ET, or 24 hours after a drop
 - `supabase/004-test-players.sql`: fake test players for the 2026 dry run (`delete from players where is_test;` removes them)
 - `supabase/013-playoff-fixes.sql`: final hosted by the higher seed; stat fixes after the playoffs keep playoff scores
 
@@ -30,6 +31,9 @@ npm run dev
 Postgres + `psql`; refuses Supabase URLs). `test:sql` runs the scoring checks, a full-season playoff simulation
 on every real migration (`scripts/sql-full.mjs` + `supabase/tests/playoffs.sql`), and the backup-restore test.
 CI runs all of it on every push.
+
+**Whole app on your computer, no Supabase:** `scripts/e2e/start.mjs` (needs Postgres and the PostgREST binary;
+instructions at the top of the file) starts it with a demo league and a sign-in that takes any password.
 
 ## Restoring a backup
 

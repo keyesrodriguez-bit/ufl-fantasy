@@ -8,6 +8,8 @@ import { getSeasonPoints } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
 import { moveConflicts, totalMoves } from "@/lib/moves";
 import { getMoveCounts } from "@/lib/moves-server";
+import { getWaiverWire } from "@/lib/waivers-server";
+import { claimRuns } from "@/lib/waivers";
 import { LeagueTabs } from "@/components/league-tabs";
 import { BackLink, Card, H1, H2, Loading, Page, btnGhost, chip } from "@/components/ui";
 import { OFFER_SELECT, OfferCard, type Offer } from "../trades/offer-card";
@@ -28,7 +30,7 @@ export default function MovesPage(props: Props) {
 }
 
 const SENT: Record<string, string> = {
-  claim: "Claim submitted. Waivers run Wed, Thu and Fri at 9 AM ET.",
+  claim: "Claim submitted. You'll see when it runs below.",
   trade: "Offer sent. You'll see it here until they answer.",
 };
 
@@ -53,14 +55,14 @@ async function MovesContent({ params, searchParams }: Pick<Props, "params" | "se
         <H1>Pending moves</H1>
         <LeagueTabs leagueId={id} active="team" myTeamId={myTeam?.id} drafted={drafted} drafting={league.draft_status === "in_progress"} />
         <Card>
-          <p className="text-sm text-muted">{drafted ? "You don't run a team in this league." : "Waivers and trades open after the draft."}</p>
+          <p className="text-sm text-muted">{drafted ? "You don't run a team in this league." : "Roster moves open after the draft."}</p>
         </Card>
       </>
     );
   }
 
   const supabase = await createClient();
-  const [r1, r2, r3, season, counts] = await Promise.all([
+  const [r1, r2, r3, season, counts, wire] = await Promise.all([
     supabase.from("players").select(PLAYER_SELECT).eq("season", league.season).returns<Player[]>(),
     supabase.from("waiver_claims").select(CLAIM_SELECT).eq("fantasy_team_id", teamId).order("week", { ascending: false }).order("team_rank").returns<Claim[]>(),
     supabase
@@ -73,6 +75,7 @@ async function MovesContent({ params, searchParams }: Pick<Props, "params" | "se
       .returns<Offer[]>(),
     getSeasonPoints(id),
     getMoveCounts(id, manageable),
+    getWaiverWire(id, teamId),
   ]);
   const err = r1.error ?? r2.error ?? r3.error;
   if (err) throw new Error(`Couldn't load your pending moves: ${err.message}`);
@@ -118,6 +121,8 @@ async function MovesContent({ params, searchParams }: Pick<Props, "params" | "se
       return p ? [[pid, { name: p.name, position: p.position, meta: [p.abbrev, p.rank].filter(Boolean).join(" · ") }]] : [];
     }),
   );
+  const now = new Date().getTime();
+  const runs = Object.fromEntries(claims.flatMap((c) => (wire[c.add_player_id] ? [[c.id, claimRuns(wire[c.add_player_id], now)]] : [])));
   const note = typeof sp.sent === "string" && claims.length + sent.length > 0 ? SENT[sp.sent] : undefined;
   const count = (n: number) => <span className="text-xs text-muted">{n}</span>;
 
@@ -163,17 +168,18 @@ async function MovesContent({ params, searchParams }: Pick<Props, "params" | "se
               leagueId={id}
               claims={claims}
               players={claimPlayers}
+              runs={runs}
               warnings={Object.fromEntries(claims.map((c) => [c.id, warnings[`claim-${c.id}`] ?? []]))}
             />
             <p className="mt-3 text-xs text-muted">
-              Waivers run Wed, Thu and Fri at 9 AM ET.{claims.length > 1 && " Your #1 claim is tried first each round."}
+              Worst team picks first.{claims.length > 1 && " Your #1 claim is tried first each round."}
             </p>
           </>
         ) : (
           <p className="text-sm text-muted">No waiver claims in.</p>
         )}
         <Link href={`/leagues/${id}/players?team=${teamId}`} className={`${btnGhost} mt-3`}>
-          Find a player to claim
+          Find a player to add
         </Link>
       </Card>
 

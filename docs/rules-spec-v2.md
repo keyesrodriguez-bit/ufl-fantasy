@@ -2,7 +2,7 @@
 
 Redraft, head-to-head, 4–8 teams. Everything below lives in each league's `settings` / `scoring` JSON so it can be tweaked without code changes.
 
-**Changes from v0.1:** individual QBs and kickers (no team units except DST) · roster max 1 QB / 1 K / 1 DST · bench fixed at 4 · overtime shootout conversions count · free agency runs on standings-based waivers.
+**Changes from v0.1:** individual QBs and kickers (no team units except DST) · roster max 1 QB / 1 K / 1 DST · bench fixed at 4 · overtime shootout conversions count · free agency runs on standings-based waivers (changed Dec 22, 2026: see section 4).
 
 ---
 
@@ -38,7 +38,7 @@ All players are drafted individually. **DST is the only team unit** (e.g. "Orlan
 | DST | 1 | Team DST |
 | Bench | 4 | Any (within the roster max) |
 
-**Roster max per position: QB 1, RB 4, WR 5, TE 3, K 1, DST 1** — all league sizes. No byes in the UFL, so no backup QB/K/DST is needed. If your QB or K gets hurt, drop him and claim a replacement on waivers. (Limits updated Dec 7, 2026.)
+**Roster max per position: QB 1, RB 4, WR 5, TE 3, K 1, DST 1** — all league sizes. No byes in the UFL, so no backup QB/K/DST is needed. If your QB or K gets hurt, drop him and add a replacement. (Limits updated Dec 7, 2026.)
 
 Total roster: 12 players.
 
@@ -86,16 +86,17 @@ Total roster: 12 players.
 
 ---
 
-## 4. Waivers (replaces first-come free agency)
+## 4. Free agents and waivers (updated Dec 22, 2026)
 
-All adds go through waivers. **Priority is based on standings — worst team picks first.**
+- **Free agents** (haven't played this week, not dropped by another team in the last 24 hours) are added right away, first come, first served.
+- **Waivers** cover players whose game has kicked off (until Wednesday's run) and players another team dropped in the last 24 hours (until the 24 hours are up). **Worst team in the standings picks first.**
 
 - **Priority order:** reverse standings (worst record first). Tiebreaker: fewer total points for gets higher priority. Week 1 uses reverse draft order.
 - **Priority is fixed for the week.** Winning a claim does *not* send you to the back; it only changes when standings update after each week is finalized.
 - **Claims:** submit as many as you want, ranked, each with an optional player to drop.
-- **Processing runs:** Wed, Thu, and Fri at 9 AM ET. Each run goes in rounds: in round 1, every team in priority order gets its top valid claim; round 2 repeats with the next claims; and so on until no claims are left.
+- **Processing runs:** Wed at 9 AM ET, or as soon as the week is finalized if that's later. Claims on dropped players run when their 24 hours are up. Each run goes in rounds: in round 1, every team in priority order gets its top valid claim; round 2 repeats with the next claims; and so on until no claims are left.
 - **Invalid claims are skipped:** for example, a claim that would put you over a position max (QB 1, RB 4, WR 5, TE 3, K 1, DST 1) or over 12 players without a drop.
-- **Locks:** players whose game has kicked off can't be added or dropped until the following Tuesday.
+- **Locks:** players whose game has kicked off can't be dropped until the week is final, and can only be added with a waiver claim.
 
 ---
 

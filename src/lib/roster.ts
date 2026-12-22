@@ -1,4 +1,4 @@
-// Roster legality for waiver claims, mirroring the database's roster_change_error()
+// Roster legality for adds and waiver claims, mirroring the database's roster_change_error()
 // (012): a move can't push a position over its limit or the roster over its size,
 // and can't make an existing overage worse. Pure, so the UI and tests share it.
 

@@ -40,7 +40,7 @@ create table if not exists cron.job_run_details (
   start_time timestamptz, end_time timestamptz
 );
 insert into cron.job (jobname, schedule, command)
-select 'ufl-waivers', '0 13 * * 3,4,5', 'select public.process_all_waivers();'
+select 'ufl-waivers', '0 13 * * 3', 'select public.process_all_waivers();'
 where not exists (select 1 from cron.job where jobname = 'ufl-waivers');
 
 grant usage on schema public to anon, authenticated;

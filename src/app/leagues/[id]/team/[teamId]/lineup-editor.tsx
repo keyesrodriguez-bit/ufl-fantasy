@@ -143,7 +143,7 @@ export function LineupEditor({
   };
 
   function drop(p: Player) {
-    if (!window.confirm(`Drop ${p.full_name}? He goes straight to waivers.`)) return;
+    if (!window.confirm(`Drop ${p.full_name}? Other teams can claim him for the next 24 hours.`)) return;
     setMsg(null);
     startTransition(async () => {
       const res = await dropPlayer(leagueId, teamId, p.id);
@@ -346,7 +346,7 @@ export function LineupEditor({
         </ul>
         {canEdit && (
           <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted sm:px-5">
-            To drop a starter, move him to the bench first. Add players with a waiver claim on the Players tab.
+            To drop a starter, move him to the bench first. Add players on the Players tab.
           </p>
         )}
       </section>

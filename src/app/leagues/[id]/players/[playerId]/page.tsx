@@ -8,6 +8,8 @@ import { getSeasonPoints, shortKickoff } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
 import { statLine } from "@/lib/stats";
 import { weekContext } from "@/lib/week";
+import { getWaiverWire } from "@/lib/waivers-server";
+import { waiverUntil } from "@/lib/waivers";
 import { getProjections } from "@/lib/model-server";
 import { LeagueTabs } from "@/components/league-tabs";
 import { BackLink, Card, H2, Loading, Page, PosBadge, StatusPill, btn, fmt } from "@/components/ui";
@@ -103,6 +105,7 @@ async function PlayerContent({ params }: Pick<Props, "params">) {
   const isTest = player.is_test;
   // Model projection for his next game (all automatic: box scores, schedule, betting lines).
   const proj = next ? (await getProjections(league, next.week))[pid] : undefined;
+  const waiver = !owner && league.draft_status === "done" ? (await getWaiverWire(id, myTeam?.id ?? null))[pid] : undefined;
   const pctChange = (m: number) => `${m >= 1 ? "+" : "−"}${Math.round(Math.abs(m - 1) * 100)}%`;
 
   return (
@@ -128,7 +131,7 @@ async function PlayerContent({ params }: Pick<Props, "params">) {
                   {owner.id === myTeam?.id && " (you)"}
                 </>
               ) : (
-                <span className="font-semibold text-white">Free agent</span>
+                <span className="font-semibold text-white">{waiver ? `On waivers until ${waiverUntil(waiver, new Date().getTime())}` : "Free agent"}</span>
               )}
               {isTest && " · test player"}
             </div>
@@ -191,10 +194,10 @@ async function PlayerContent({ params }: Pick<Props, "params">) {
             </Link>
           </div>
         )}
-        {!owner && league.draft_status === "done" && (
+        {!owner && player.status !== "released" && league.draft_status === "done" && (
           <div className="mt-3">
             <Link href={myTeam ? `/leagues/${id}/team/${myTeam.id}?claim=${pid}` : `/leagues/${id}/players?q=${encodeURIComponent(player.full_name)}`} className={btn}>
-              Put in a waiver claim
+              {waiver ? "Put in a waiver claim" : "Add to my team"}
             </Link>
           </div>
         )}

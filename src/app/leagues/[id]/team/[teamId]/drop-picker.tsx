@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { dropChoices, type RosterLimits } from "@/lib/roster";
 import { H2, LockIcon, PosBadge, btn, btnGhost } from "@/components/ui";
-import { submitClaim } from "../../../actions";
+import { addFreeAgent, submitClaim } from "../../../actions";
 
 export type PickerPlayer = {
   id: number;
@@ -18,13 +18,15 @@ export type PickerPlayer = {
 };
 
 /**
- * Waiver claim, step 2: the free agent is chosen, so show the whole team (starters, then
- * bench) and ask who goes. Nothing is submitted until the pick is confirmed.
+ * Adding a player, step 2: he's chosen, so show the whole team (starters, then
+ * bench) and ask who goes. Nothing happens until the pick is confirmed. A free agent joins
+ * right away; a player on waivers gets a claim.
  */
 export function DropPicker({
   leagueId,
   teamId,
   add,
+  claimRuns,
   starters,
   bench,
   limits,
@@ -32,6 +34,8 @@ export function DropPicker({
   leagueId: string;
   teamId: string;
   add: PickerPlayer;
+  /** On waivers: when the claim runs ("Wed 9 AM ET"). null = free agent, added right away. */
+  claimRuns: string | null;
   starters: { slot: string; player: PickerPlayer }[];
   bench: PickerPlayer[];
   limits: RosterLimits;
@@ -43,7 +47,11 @@ export function DropPicker({
   const [pending, start] = useTransition();
 
   const roster = [...starters.map((s) => s.player), ...bench];
-  const { noDropOk, allowed, reason } = dropChoices(roster, add, limits);
+  const isClaim = claimRuns !== null;
+  const { noDropOk, allowed: fits, reason } = dropChoices(roster, add, limits);
+  // Someone who already played can go out in a claim (it waits), but not in a move that happens now.
+  const byId = new Map(roster.map((p) => [p.id, p]));
+  const allowed = isClaim ? fits : fits.filter((p) => !byId.get(p.id)?.locked);
   const legal = new Set(allowed.map((p) => p.id));
   const max = limits.position_max[add.position];
   const have = roster.filter((p) => p.position === add.position).length;
@@ -58,10 +66,10 @@ export function DropPicker({
   const submit = () =>
     start(async () => {
       setErr(null);
-      const res = await submitClaim(leagueId, teamId, add.id, drop?.id ?? null);
+      const res = await (isClaim ? submitClaim : addFreeAgent)(leagueId, teamId, add.id, drop?.id ?? null);
       if (res?.error) setErr(res.error);
-      // Replace, so Back goes to Players instead of a claim that's already in.
-      else router.replace(`/leagues/${leagueId}/moves?team=${teamId}&sent=claim`);
+      // Replace, so Back goes to Players instead of a move that's already made.
+      else router.replace(isClaim ? `/leagues/${leagueId}/moves?team=${teamId}&sent=claim` : `/leagues/${leagueId}/team/${teamId}?added=${add.id}`);
     });
 
   const row = (p: PickerPlayer, slot?: string) => {
@@ -77,7 +85,7 @@ export function DropPicker({
               {p.locked && <LockIcon />}
               {p.meta}
             </span>
-            {!ok && <span className="block text-xs text-ink">{blockedText}</span>}
+            {!ok && <span className="block text-xs text-ink">{!isClaim && p.locked && fits.some((f) => f.id === p.id) ? "Already played" : blockedText}</span>}
           </span>
           <span className="shrink-0 text-right">
             <span className="numeral block text-lg leading-none">{p.ppg === null ? "–" : p.ppg.toFixed(1)}</span>
@@ -103,7 +111,7 @@ export function DropPicker({
   return (
     <div className="space-y-4">
       <section className="rounded-card bg-ink p-4 text-white sm:p-5">
-        <div className="font-display text-[13px] font-bold uppercase tracking-[0.08em] text-win">Waiver claim</div>
+        <div className="font-display text-[13px] font-bold uppercase tracking-[0.08em] text-win">{isClaim ? "Waiver claim" : "Free agent"}</div>
         <h2 className="mt-1 text-lg font-bold">
           Adding {add.name}: {noDropOk ? "want to drop anyone?" : "who are you dropping?"}
         </h2>
@@ -111,8 +119,12 @@ export function DropPicker({
           {[add.position, add.meta, add.ppg === null ? "No stats yet" : `${add.ppg.toFixed(1)} per game`].filter(Boolean).join(" · ")}
         </p>
         <p className="mt-2 text-sm">
-          {allowed.length === 0 && !noDropOk ? "There's no one you could drop to make room for him." : (reason ?? "You have room for him, so a drop is optional.")}{" "}
-          <span className="text-ink-muted">You only lose the player if you win the claim.</span>
+          {allowed.length === 0 && !noDropOk
+            ? fits.length > 0
+              ? "Everyone you could drop for him has already played. Try again once the week is final."
+              : "There's no one you could drop to make room for him."
+            : (reason ?? "You have room for him, so a drop is optional.")}{" "}
+          <span className="text-ink-muted">{isClaim ? `Your claim runs ${claimRuns}. You only lose the player if you win it.` : "He joins your team right away."}</span>
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           {noDropOk && (
@@ -148,7 +160,7 @@ export function DropPicker({
       {drop !== undefined && (
         <div
           role="region"
-          aria-label="Confirm claim"
+          aria-label={isClaim ? "Confirm claim" : "Confirm add"}
           className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 rounded-card border border-line bg-surface p-3 shadow-lg sm:bottom-4"
         >
           <div className="mb-2 text-sm">
@@ -157,7 +169,7 @@ export function DropPicker({
           {drop?.locked && <p className="mb-2 text-xs text-warn">His game has started, so this claim waits until the week is final.</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={submit} disabled={pending} className={btn}>
-              {pending ? "Submitting…" : "Submit claim"}
+              {isClaim ? (pending ? "Submitting…" : "Submit claim") : pending ? "Adding…" : "Add to my team"}
             </button>
             <button type="button" onClick={() => setDrop(undefined)} disabled={pending} className={btnGhost}>
               Change

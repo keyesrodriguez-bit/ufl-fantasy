@@ -28,10 +28,10 @@ begin
   update profiles set is_admin = true where id = adm;
   delete from ufl_games where season = 2026;
   select array_agg(id order by id) into q from (select id from players where season = 2026 and position = 'QB' order by id limit 6) x;
-  -- Week 1 kicked off yesterday, week 2 is next week, for every team.
+  -- Week 1 just kicked off (so its Wednesday run is still ahead), week 2 is next week, for every team.
   insert into ufl_games (season, week, home_team_id, away_team_id, kickoff_at)
   select 2026, w, min(id) filter (where rn = 2 * g - 1), min(id) filter (where rn = 2 * g),
-         case w when 1 then now() - interval '1 day' else now() + interval '6 days' end
+         case w when 1 then now() - interval '1 second' else now() + interval '6 days' end
   from (select id, row_number() over (order by id) rn from ufl_teams where season = 2026) x,
        generate_series(1, 4) g, generate_series(1, 2) w group by w, g;
 
@@ -62,11 +62,15 @@ begin
   perform finalize_week(2026, 1);
   perform t.eq((select count(*)::int from waiver_claims where week = 2 and status = 'pending'), 2, 're-finalize is harmless');
 
-  -- The run awards #1; #2 then fails because its drop player is gone.
+  -- Finalized before Wednesday: nothing runs yet. After Wednesday, the run awards #1; #2 then
+  -- fails because its drop player is gone.
+  perform t.eq(process_all_waivers(), 0, 'still on waivers until Wednesday');
+  update ufl_games set kickoff_at = now() - interval '8 days' where season = 2026 and week = 1;
   perform t.eq(process_all_waivers(), 1, 'one awarded');
   perform t.eq((select string_agg(status::text, ',' order by team_rank) from waiver_claims where fantasy_team_id = ta), 'won,invalid', 'results');
 
   -- A stranded claim (made before 020) that repeats a current one is cancelled, not run twice.
+  update ufl_games set kickoff_at = now() - interval '1 second' where season = 2026 and week = 1;
   perform t.login(b);
   perform submit_claim(tb, q[5], q[2]);
   insert into waiver_claims (league_id, fantasy_team_id, week, add_player_id, drop_player_id, team_rank)

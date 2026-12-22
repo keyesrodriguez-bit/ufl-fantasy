@@ -4,7 +4,7 @@ import { healthProblems, type Health } from "@/lib/health";
 const now = new Date("2027-03-31T13:40:00Z");
 const base: Health = {
   db_time: now.toISOString(),
-  waiver_job: { schedule: "0 13 * * 3,4,5", active: true },
+  waiver_job: { schedule: "0 13 * * 3", active: true },
   last_waiver_run: { status: "succeeded", started: "2027-03-31T13:00:00Z", ended: "2027-03-31T13:00:01Z", message: "1 row" },
 };
 

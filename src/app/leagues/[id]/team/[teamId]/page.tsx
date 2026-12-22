@@ -11,6 +11,8 @@ import { weekContext } from "@/lib/week";
 import { LineupEditor } from "./lineup-editor";
 import { DropPicker, type PickerPlayer } from "./drop-picker";
 import { getMoveCounts } from "@/lib/moves-server";
+import { getWaiverWire } from "@/lib/waivers-server";
+import { claimRuns } from "@/lib/waivers";
 import { PendingMovesLink } from "@/components/pending-moves-link";
 import { getSeasonPoints } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
@@ -140,22 +142,22 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
     players.filter((p) => model[p.id]).map((p) => [p.id, { mean: model[p.id].mean, floor: model[p.id].floor, ceiling: model[p.id].ceiling }]),
   );
 
-  // Coming from "Claim" on a free agent: show the whole team and ask who to drop.
+  // Coming from "Add" or "Claim" on a free agent: show the whole team and ask who to drop.
   const claimId = Number(sp.claim);
   if (canEdit && Number.isInteger(claimId) && claimId > 0) {
-    const [{ data: add, error: ae }, { data: taken, error: xe }] = await Promise.all([
+    const [{ data: add, error: ae }, { data: taken, error: xe }, wire] = await Promise.all([
       supabase.from("players").select(PLAYER_SELECT).eq("id", claimId).eq("season", league.season).neq("status", "released").returns<Player[]>().maybeSingle(),
       supabase.from("roster_spots").select("player_id").eq("league_id", id).eq("player_id", claimId),
+      getWaiverWire(id, teamId),
     ]);
     if (ae ?? xe) throw new Error(`Couldn't load that player: ${(ae ?? xe)!.message}`);
-    const locked = new Set(lockedIds);
     const pick = (p: Player): PickerPlayer => ({
       id: p.id,
       name: p.full_name,
       position: p.position,
       meta: [p.status === "released" ? "Released" : (p.ufl_team?.abbrev ?? "FA"), ranks[p.id]?.label, model[p.id] && `Proj ${model[p.id].mean.toFixed(1)}`].filter(Boolean).join(" · "),
       ppg: seasonPts[p.id]?.avg ?? null,
-      locked: locked.has(p.id),
+      locked: !!wire[p.id]?.locked,
     });
     // The roster as it is now, which is what the claim will be checked against.
     const now = [...current].sort((a, b) => order[a.position] - order[b.position] || a.full_name.localeCompare(b.full_name));
@@ -171,7 +173,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
         <LeagueTabs leagueId={id} active="team" myTeamId={myTeam?.id} drafted />
         {!add || (taken ?? []).length > 0 ? (
           <Card>
-            <p className="text-sm">{add ? `${add.full_name} is already on a roster, so you can't claim him.` : "That player isn't available to claim."}</p>
+            <p className="text-sm">{add ? `${add.full_name} is already on a roster, so you can't add him.` : "That player isn't available."}</p>
             <Link href={`/leagues/${id}/players?team=${teamId}`} className={`${btnGhost} mt-3`}>
               Back to free agents
             </Link>
@@ -182,6 +184,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
             leagueId={id}
             teamId={teamId}
             add={pick(add)}
+            claimRuns={wire[add.id] ? claimRuns(wire[add.id], new Date().getTime()) : null}
             starters={starters}
             bench={now.filter((p) => !starting.has(p.id)).map(pick)}
             limits={league.settings}
@@ -190,6 +193,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
       </>
     );
   }
+  const added = canEdit ? current.find((p) => p.id === Number(sp.added)) : undefined;
   const moveCounts = canEdit ? (await getMoveCounts(id, [teamId]))[teamId] : null;
 
   return (
@@ -256,6 +260,12 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           </Link>
         )}
       </div>
+
+      {added && (
+        <p role="status" className="mb-4 rounded-card border border-brand/50 bg-brand-soft px-4 py-3 text-sm font-medium text-brand">
+          {added.full_name} is on your team.
+        </p>
+      )}
 
       {moveCounts && <PendingMovesLink leagueId={id} teamId={teamId} counts={moveCounts} />}
 
