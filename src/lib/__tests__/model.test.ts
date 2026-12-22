@@ -36,6 +36,26 @@ describe("projectWeek", () => {
     expect(p.pActive).toBe(1);
   });
 
+  it("projects a future week like the next one: his own games keep their full weight", () => {
+    // Same opponents every week, one player well above his position. Only the week differs.
+    const all = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((w) => [
+      { week: w, home: 1, away: 2 },
+      { week: w, home: 3, away: 4 },
+    ]);
+    const points = steady.map((x) => (x.player_id === 21 ? { ...x, points: 18 + x.week } : x));
+    const at = (week: number) => projectWeek({ players, games: all, points, week });
+    for (const w of [5, 8, 10]) expect(at(w)).toEqual(at(4));
+    expect(at(10).get(21)!.mean).toBeGreaterThan(at(10).get(22)!.mean + 4);
+  });
+
+  it("still uses that week's own opponent", () => {
+    // Team 4's defense gives up big QB games; QB 11 meets it in week 5, not week 4.
+    const points = steady.map((x) => (x.player_id === 13 ? { ...x, points: 30 } : x));
+    const at = (week: number) => projectWeek({ players, games, points, week }).get(11)!;
+    expect([at(4).opp, at(5).opp]).toEqual([3, 4]);
+    expect(at(5).mean).toBeGreaterThan(at(4).mean);
+  });
+
   it("shrinks one huge game toward the position average", () => {
     const pts = steady.map((x) => (x.player_id === 21 && x.week === 3 ? { ...x, points: 40 } : x));
     // WR 21: 8, 8, 40 → raw recency-weighted mean ≈ 19.5; should land well below that, above 8.

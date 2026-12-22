@@ -6,7 +6,9 @@
 // For each player and week:
 //   1. History: his fantasy points in earlier weeks, newer games weighted more (RECENCY^age).
 //   2. Shrink toward the UFL average for his position (small samples lie). Players with no
-//      games yet start from a backup-level prior.
+//      games yet start from a backup-level prior. Future weeks are projected as if they were
+//      next up: a game's age counts from the latest box scores, not from the week projected,
+//      so his own games weigh the same in week 9 as they do this week.
 //   3. Matchup: how many points this opponent gives up to the position vs. the league
 //      average, itself shrunk (few games = small adjustment), clamped to ±25%.
 //   4. Game environment (optional): team's implied points from the betting line vs. the
@@ -84,6 +86,8 @@ export function projectWeek(input: {
 }): Map<number, Projection> {
   const { players, games, week } = input;
   const past = input.points.filter((p) => p.week < week);
+  // The week the data is "as of": the one after the latest box scores (never past `week`).
+  const asOf = past.reduce((max, p) => Math.max(max, p.week), 0) + 1;
   const posOf = new Map(players.map((p) => [p.id, p.position]));
   const teamOf = new Map(players.map((p) => [p.id, p.uflTeamId]));
 
@@ -219,7 +223,7 @@ export function projectWeek(input: {
     let wSum = 0;
     let wMean = 0;
     for (const h of hist) {
-      const w = RECENCY ** (week - h.week - 1);
+      const w = RECENCY ** (asOf - h.week - 1);
       wSum += w;
       wMean += w * h.points;
     }
@@ -228,7 +232,7 @@ export function projectWeek(input: {
     if (wSum > 0) {
       wMean /= wSum;
       let wVar = 0;
-      for (const h of hist) wVar += RECENCY ** (week - h.week - 1) * (h.points - wMean) ** 2;
+      for (const h of hist) wVar += RECENCY ** (asOf - h.week - 1) * (h.points - wMean) ** 2;
       wVar = hist.length > 1 ? wVar / wSum : b.sd ** 2;
       const k = K_MEAN[pos];
       mu = (wSum * wMean + k * b.mean) / (wSum + k);
