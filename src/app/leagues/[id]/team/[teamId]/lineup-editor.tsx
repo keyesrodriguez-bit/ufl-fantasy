@@ -69,8 +69,8 @@ export function LineupEditor({
   posRanks?: Record<number, string>;
   /** Does this week have any real UFL games scheduled? (No → don't flag "no game".) */
   weekHasGames?: boolean;
-  /** Model projection for this week (mean and the ±2σ floor/ceiling), open weeks only. */
-  proj?: Record<number, { mean: number; floor: number; ceiling: number }>;
+  /** Model projection for this week, open weeks only. */
+  proj?: Record<number, { mean: number }>;
   /** This week's opponent, game weather and the opponent's rank against his position. */
   matchups?: Record<number, { opp: string; weather: string | null; rank: { rank: number; teams: number } | null }>;
   /** Points in the week before this one. */

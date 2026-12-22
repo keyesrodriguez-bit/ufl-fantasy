@@ -158,7 +158,7 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   const model = sw?.is_final || league.draft_status !== "done" ? {} : await getProjections(league, week);
   const playing = players.filter((p) => kickoffs[p.id]);
   const proj = Object.fromEntries(
-    playing.filter((p) => model[p.id]).map((p) => [p.id, { mean: model[p.id].mean, floor: model[p.id].floor, ceiling: model[p.id].ceiling }]),
+    playing.filter((p) => model[p.id]).map((p) => [p.id, { mean: model[p.id].mean }]),
   );
   const matchups = Object.fromEntries(
     playing.map((p) => [

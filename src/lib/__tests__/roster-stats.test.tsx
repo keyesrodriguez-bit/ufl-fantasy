@@ -35,7 +35,7 @@ describe("Team page roster", () => {
     leagueId: "l", teamId: "t", week: 5, players: [qb, rb] as never, initialSlots: { QB: 1 }, lockedIds: [1], canEdit: true,
     kickoffs: { 1: "2026-12-20T21:00:00Z", 2: "2026-12-19T18:00:00Z" }, weekFinal: false, weekHasGames: true,
     seasonAvg: { 1: 18.8, 2: 20.1 }, posRanks: { 1: "QB5", 2: "RB1" }, lastPoints: { 1: 21.4 },
-    proj: { 1: { mean: 17.9, floor: 9, ceiling: 27 }, 2: { mean: 15.2, floor: 5, ceiling: 25 } },
+    proj: { 1: { mean: 17.9 }, 2: { mean: 15.2 } },
     matchups: { 1: { opp: "vs STL", weather: "67°", rank: { rank: 3, teams: 8 } }, 2: { opp: "@ DC", weather: null, rank: { rank: 8, teams: 8 } } },
   };
   const text = (p: object) => renderToStaticMarkup(<LineupEditor {...base} points={{}} {...p} />).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
@@ -43,12 +43,12 @@ describe("Team page roster", () => {
   it("keeps the projection for a locked player with no box score", () => {
     const t = text({});
     expect(t).toContain("|ORL vs STL · Sun 4 PM · 67°|");
-    expect(t).toContain("|3rd|21.4|18.8|17.9|9–27|–|");
+    expect(t).toContain("|3rd|21.4|18.8|17.9|–|");
     expect(t).toContain("|17.90|Projected|");
   });
   it("shows the score beside the projection once it's in", () => {
     const t = text({ points: { 1: 22.5 } });
-    expect(t).toContain("|17.9|9–27|22.50|");
+    expect(t).toContain("|17.9|22.50|");
     expect(t).toContain("|22.50|Proj 17.9|");
   });
   it("has no projection, opponent rank or last-week columns when there's nothing to put in them", () => {

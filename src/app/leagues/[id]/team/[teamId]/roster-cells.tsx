@@ -7,14 +7,14 @@ export type RosterStat = {
   /** Points the week before, null = didn't play. */
   last: number | null;
   avg: number | null;
-  proj: { mean: number; floor: number; ceiling: number } | null;
+  proj: { mean: number } | null;
   /** How the opponent ranks against his position: 1 = toughest. */
   opp: { rank: number; teams: number } | null;
 };
 /** Which columns this week has: no "last week" in week 1, no projections once final. */
 export type RosterCols = { opp: boolean; lastWeek: number | null; proj: boolean };
 
-const COL = { opp: "w-10", last: "w-11", avg: "w-10", proj: "w-14", pts: "w-14" };
+const COL = { opp: "w-10", last: "w-11", avg: "w-10", proj: "w-11", pts: "w-14" };
 const TONE = { tough: "font-semibold text-danger", easy: "font-semibold text-pos-qb" };
 const one = (n: number | null) => (n === null ? "–" : n.toFixed(1));
 const oppTone = (o: RosterStat["opp"]) => {
@@ -44,16 +44,7 @@ export function RosterCells({ s, cols }: { s: RosterStat; cols: RosterCols }) {
       {cols.opp && <span className={`${COL.opp} ${oppTone(s.opp)}`}>{s.opp ? ordinal(s.opp.rank) : "–"}</span>}
       {cols.lastWeek !== null && <span className={COL.last}>{one(s.last)}</span>}
       <span className={COL.avg}>{one(s.avg)}</span>
-      {cols.proj && (
-        <span className={`${COL.proj} leading-tight`}>
-          <span className="block font-semibold">{one(s.proj?.mean ?? null)}</span>
-          {s.proj && (
-            <span className="block text-[11px] text-muted">
-              {s.proj.floor.toFixed(0)}–{s.proj.ceiling.toFixed(0)}
-            </span>
-          )}
-        </span>
-      )}
+      {cols.proj && <span className={`${COL.proj} font-semibold`}>{one(s.proj?.mean ?? null)}</span>}
       <span className={`numeral ${COL.pts} text-lg`}>{s.pts === null ? "–" : fmt(s.pts)}</span>
     </span>
   );
