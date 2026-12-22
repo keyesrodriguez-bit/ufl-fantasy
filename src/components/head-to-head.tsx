@@ -14,7 +14,7 @@ function sub(r: LineupRow) {
   const flexPos = r.slot === "FLEX" ? ` · ${r.player.position}` : "";
   if (r.status === "final") return `${team}${flexPos} · Final`;
   if (r.status === "upcoming" && r.kickoff) return `${team}${flexPos} · ${shortKickoff(r.kickoff)}`;
-  if (r.status === "awaiting") return `${team}${flexPos} · Awaiting stats`;
+  if (r.status === "awaiting") return `${team}${flexPos} · Awaiting`;
   if (r.status === "played") return `${team}${flexPos}`; // lock icon shown beside it
   return `${team}${flexPos}`;
 }
@@ -91,9 +91,9 @@ export function HeadToHead({
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className={`truncate text-[13px] font-semibold ${l.player ? "" : "text-muted"}`}>{name(l)}</div>
-                  <div className="flex items-center gap-1 truncate text-[11px] text-muted">
-                    {(l.status === "played" || l.status === "awaiting") && <LockIcon />}
-                    {sub(l)}
+                  <div className="flex items-center gap-1 text-[11px] leading-snug text-muted">
+                    {(l.status === "played" || l.status === "awaiting") && <LockIcon className="shrink-0" />}
+                    <span className="min-w-0">{sub(l)}</span>
                   </div>
                 </div>
                 <Points r={l} win={bothIn && l.points > r.points} proj={l.player ? proj[l.player.id]?.mean : undefined} end />
@@ -105,9 +105,9 @@ export function HeadToHead({
                 <Points r={r} win={bothIn && r.points > l.points} proj={r.player ? proj[r.player.id]?.mean : undefined} />
                 <div className="min-w-0 text-right">
                   <div className={`truncate text-[13px] font-semibold ${r.player ? "" : "text-muted"}`}>{name(r)}</div>
-                  <div className="flex items-center justify-end gap-1 truncate text-[11px] text-muted">
-                    {(r.status === "played" || r.status === "awaiting") && <LockIcon />}
-                    {sub(r)}
+                  <div className="flex items-center justify-end gap-1 text-[11px] leading-snug text-muted">
+                    {(r.status === "played" || r.status === "awaiting") && <LockIcon className="shrink-0" />}
+                    <span className="min-w-0">{sub(r)}</span>
                   </div>
                 </div>
               </div>
