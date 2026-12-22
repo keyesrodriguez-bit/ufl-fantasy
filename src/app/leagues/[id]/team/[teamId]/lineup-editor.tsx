@@ -7,6 +7,8 @@ import type { Player, Position } from "@/lib/league";
 import { H2, LockIcon, PosBadge, StatusPill, btn, btnGhost, fmt } from "@/components/ui";
 import { dropPlayer, saveLineup } from "../../../actions";
 import { issueSummary, lineupIssues, suggestLineup } from "@/lib/lineup-help";
+import { kickoffLabel } from "@/lib/roster-stats";
+import { RosterCells, RosterHead, RosterLine, ScoreOrProj, type RosterCols, type RosterStat } from "./roster-cells";
 
 const SLOTS = ["QB", "RB", "WR1", "WR2", "TE", "FLEX", "K", "DST"] as const;
 type Slot = (typeof SLOTS)[number];
@@ -18,8 +20,12 @@ function accepts(slot: Slot, pos: Position) {
   return slot === pos;
 }
 
-const kickoffLabel = (iso: string) =>
-  new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" });
+const LockMark = () => (
+  <span className="shrink-0">
+    <LockIcon />
+    <span className="sr-only">Locked. </span>
+  </span>
+);
 
 /**
  * Lineup editor: one row per slot. Tap a starter to see who can go there (bench players
@@ -42,6 +48,8 @@ export function LineupEditor({
   posRanks = {},
   weekHasGames = false,
   proj = {},
+  matchups = {},
+  lastPoints = {},
 }: {
   leagueId: string;
   teamId: string;
@@ -63,6 +71,10 @@ export function LineupEditor({
   weekHasGames?: boolean;
   /** Model projection for this week (mean and the ±2σ floor/ceiling), open weeks only. */
   proj?: Record<number, { mean: number; floor: number; ceiling: number }>;
+  /** This week's opponent, game weather and the opponent's rank against his position. */
+  matchups?: Record<number, { opp: string; weather: string | null; rank: { rank: number; teams: number } | null }>;
+  /** Points in the week before this one. */
+  lastPoints?: Record<number, number>;
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
@@ -127,20 +139,30 @@ export function LineupEditor({
   const total = savedStarters.reduce((sum, id) => sum + (pts(id) ?? 0), 0);
   const anyStats = players.some((p) => pts(p.id) !== null);
 
+  // Team, opponent, kickoff and weather. The lock icon says "locked", so the line can keep the matchup.
   const meta = (p: Player) => {
-    const m = baseMeta(p);
-    const pr = proj[p.id];
-    const projText = pr && hasGame(p.id) && !locked.has(p.id) ? ` · Proj ${pr.mean.toFixed(1)} (${pr.floor.toFixed(0)}–${pr.ceiling.toFixed(0)})` : "";
-    if (seasonAvg[p.id] === undefined) return { ...m, text: `${m.text}${projText}` };
-    return { ...m, text: `${m.text} · ${seasonAvg[p.id].toFixed(1)}/g${posRanks[p.id] ? ` · ${posRanks[p.id]}` : ""}${projText}` };
-  };
-  const baseMeta = (p: Player) => {
     const team = p.status === "released" ? "Released" : (p.ufl_team?.abbrev ?? "FA");
     if (former.has(p.id)) return { text: `${team} · No longer on roster`, locked: true };
-    if (locked.has(p.id)) return { text: `${team} · Locked`, locked: true };
-    if (kickoffs[p.id]) return { text: `${team} · ${kickoffLabel(kickoffs[p.id])}`, locked: false };
-    return { text: `${team} · No game`, locked: false };
+    const g = matchups[p.id];
+    if (!kickoffs[p.id] || !g) return { text: `${team} · No game`, locked: locked.has(p.id) };
+    return { text: [`${team} ${g.opp}`, kickoffLabel(kickoffs[p.id]), g.weather].filter(Boolean).join(" · "), locked: locked.has(p.id) };
   };
+  const stat = (id: number): RosterStat => ({
+    pts: pts(id),
+    last: lastPoints[id] ?? null,
+    avg: seasonAvg[id] ?? null,
+    proj: proj[id] ?? null,
+    opp: matchups[id]?.rank ?? null,
+  });
+  const cols: RosterCols = {
+    opp: players.some((p) => matchups[p.id]?.rank),
+    lastWeek: week > 1 ? week - 1 : null,
+    proj: Object.keys(proj).length > 0,
+  };
+  // Points already scored plus projections for everyone still to come, for the lineup on screen.
+  const projTotal = Object.values(slots).reduce<number>((sum, id) => (id === null ? sum : sum + (pts(id) ?? proj[id]?.mean ?? 0)), 0);
+  const nameLine = (p: Player) =>
+    posRanks[p.id] ? <span className="ml-1.5 text-xs font-normal text-muted">{posRanks[p.id]}</span> : null;
 
   function drop(p: Player) {
     if (!window.confirm(`Drop ${p.full_name}? He goes straight to waivers.`)) return;
@@ -173,15 +195,24 @@ export function LineupEditor({
               </button>
             )}
           </div>
-          {anyStats && (
-            <div className="mb-3 text-right">
-              <div className="numeral text-3xl leading-none font-extrabold">{fmt(total, 2)}</div>
-              <div className="mt-1">
-                <StatusPill tone={weekFinal ? "final" : "live"}>{weekFinal ? "Final" : "Live"}</StatusPill>
+          <div className="mb-3 flex items-end gap-5 text-right">
+            {cols.proj && (
+              <div>
+                <div className={`numeral leading-none ${anyStats ? "text-xl text-muted" : "text-3xl font-extrabold"}`}>{fmt(projTotal, 2)}</div>
+                <div className="mt-1 text-xs text-muted">Projected</div>
               </div>
-            </div>
-          )}
+            )}
+            {anyStats && (
+              <div>
+                <div className="numeral text-3xl leading-none font-extrabold">{fmt(total, 2)}</div>
+                <div className="mt-1">
+                  <StatusPill tone={weekFinal ? "final" : "live"}>{weekFinal ? "Final" : "Live"}</StatusPill>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
+        <RosterHead cols={cols} trailing={canEdit} />
         <ul>
           {SLOTS.map((slot) => {
             const current = slots[slot] !== null ? byId.get(slots[slot]!) : null;
@@ -202,19 +233,32 @@ export function LineupEditor({
                   </span>
                 )}
                 <span className="min-w-0 flex-1 text-left">
-                  <span className={`block truncate text-sm font-semibold ${current ? "" : "text-warn"}`}>{current?.full_name ?? "Empty slot"}</span>
+                  <span className={`block truncate text-sm font-semibold ${current ? "" : "text-warn"}`}>
+                    {current?.full_name ?? "Empty slot"}
+                    {current && nameLine(current)}
+                  </span>
                   {m && (
                     <span className="flex items-center gap-1 truncate text-xs text-muted">
-                      {m.locked && <LockIcon />}
-                      {m.text}
+                      {m.locked && <LockMark />}
+                      <span className="truncate">{m.text}</span>
                     </span>
                   )}
+                  {current && <RosterLine s={stat(current.id)} cols={cols} />}
                 </span>
-                <span className="numeral w-14 shrink-0 text-right text-lg">{pts(slots[slot]) !== null ? fmt(pts(slots[slot])!) : "–"}</span>
-                {editable && (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className={`shrink-0 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true">
-                    <path d="M6 9l6 6 6-6" />
-                  </svg>
+                {current && (
+                  <>
+                    <RosterCells s={stat(current.id)} cols={cols} />
+                    <ScoreOrProj s={stat(current.id)} className="md:hidden" />
+                  </>
+                )}
+                {canEdit && (
+                  <span className={`${editable ? "flex" : "hidden md:flex"} shrink-0 justify-end md:w-11`}>
+                    {editable && (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className={`text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true">
+                        <path d="M6 9l6 6 6-6" />
+                      </svg>
+                    )}
+                  </span>
                 )}
               </>
             );
@@ -226,12 +270,12 @@ export function LineupEditor({
                     onClick={() => setOpen(isOpen ? null : slot)}
                     aria-expanded={isOpen}
                     aria-label={`${SLOT_LABEL[slot]} slot: ${current?.full_name ?? "empty"}. Change`}
-                    className={`flex min-h-14 w-full items-center gap-3 px-4 py-2 sm:px-5 ${isOpen ? "bg-brand-soft" : "hover:bg-ground"}`}
+                    className={`flex min-h-14 w-full items-center gap-2 px-4 md:gap-3 py-2 sm:px-5 ${isOpen ? "bg-brand-soft" : "hover:bg-ground"}`}
                   >
                     {rowInner}
                   </button>
                 ) : (
-                  <div className="flex min-h-14 w-full items-center gap-3 px-4 py-2 sm:px-5">{rowInner}</div>
+                  <div className="flex min-h-14 w-full items-center gap-2 px-4 md:gap-3 py-2 sm:px-5">{rowInner}</div>
                 )}
                 {isOpen && (
                   <div className="border-t border-line-soft bg-ground px-4 py-2 sm:px-5">
@@ -249,13 +293,16 @@ export function LineupEditor({
                             >
                               <PosBadge pos={p.position} />
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-semibold">{p.full_name}</span>
+                                <span className="block truncate text-sm font-semibold">
+                                  {p.full_name}
+                                  {nameLine(p)}
+                                </span>
                                 <span className="block truncate text-xs text-muted">
                                   {pm.text}
                                   {startingAt ? ` · starting at ${SLOT_LABEL[startingAt]} (swap)` : " · bench"}
                                 </span>
                               </span>
-                              <span className="numeral w-12 text-right text-base">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
+                              <ScoreOrProj s={stat(p.id)} />
                             </button>
                           </li>
                         );
@@ -278,6 +325,11 @@ export function LineupEditor({
         {issues.length > 0 && canEdit && (
           <p role="status" className="border-t border-line-soft bg-warn-soft px-4 py-2 text-sm text-warn sm:px-5">
             {issueSummary(issues)}. They score 0.
+          </p>
+        )}
+        {cols.opp && (
+          <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted sm:px-5">
+            Opp is how this week&apos;s opponent ranks against his position: 1st is the toughest matchup, last is the easiest.
           </p>
         )}
         {weekFinal && (
@@ -318,26 +370,34 @@ export function LineupEditor({
         <div className="px-4 pt-4 sm:px-5">
           <H2 aside={<span className="text-xs text-muted">{bench.length} players</span>}>Bench</H2>
         </div>
+        {bench.length > 0 && <RosterHead cols={cols} trailing={canEdit} />}
         <ul>
           {bench.map((p) => {
             const pm = meta(p);
             return (
-              <li key={p.id} className="flex min-h-14 items-center gap-3 border-t border-line-soft px-4 py-2 sm:px-5">
+              <li key={p.id} className="flex min-h-14 items-center gap-2 border-t md:gap-3 border-line-soft px-4 py-2 sm:px-5">
                 <PosBadge pos={p.position} />
                 <span className="min-w-0 flex-1">
                   <Link href={`/leagues/${leagueId}/players/${p.id}`} className="block truncate text-sm font-semibold hover:underline">
                     {p.full_name}
+                    {nameLine(p)}
                   </Link>
                   <span className="flex items-center gap-1 truncate text-xs text-muted">
-                    {pm.locked && <LockIcon />}
-                    {pm.text}
+                    {pm.locked && <LockMark />}
+                    <span className="truncate">{pm.text}</span>
                   </span>
+                  <RosterLine s={stat(p.id)} cols={cols} />
                 </span>
-                <span className="numeral w-14 text-right text-lg text-muted">{pts(p.id) !== null ? fmt(pts(p.id)!) : "–"}</span>
-                {canEdit && !locked.has(p.id) && (
-                  <button onClick={() => drop(p)} disabled={pending} className="min-h-9 rounded-md px-2 text-xs font-semibold text-danger hover:bg-danger-soft disabled:opacity-40">
-                    Drop
-                  </button>
+                <RosterCells s={stat(p.id)} cols={cols} />
+                <ScoreOrProj s={stat(p.id)} className="md:hidden" />
+                {canEdit && (
+                  <span className={`${locked.has(p.id) ? "hidden md:flex" : "flex"} w-8 shrink-0 justify-end md:w-11`}>
+                    {!locked.has(p.id) && (
+                      <button onClick={() => drop(p)} disabled={pending} className="min-h-11 rounded-md px-0.5 text-xs font-semibold text-danger md:min-h-9 md:px-2 hover:bg-danger-soft disabled:opacity-40">
+                        Drop
+                      </button>
+                    )}
+                  </span>
                 )}
               </li>
             );
