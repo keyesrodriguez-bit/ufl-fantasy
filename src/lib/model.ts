@@ -41,6 +41,8 @@ export type Projection = {
   weather: number;
   /** Game-day conditions text ("61° · 16 mph wind", "Dome"), null = no forecast. */
   conditions: string | null;
+  /** Where the opponent ranks in points allowed to his position (1 = fewest), null until teams have played a few weeks. */
+  oppRank: { rank: number; teams: number } | null;
   games: number;
 };
 
@@ -48,6 +50,8 @@ const RECENCY = 0.85;
 /** Prior strength in "games": how many games of evidence it takes to move halfway off the prior. */
 const K_MEAN: Record<Pos, number> = { QB: 2, RB: 3, WR: 3, TE: 3, K: 4, DST: 4 };
 const K_SD = 3;
+/** Weeks a defense needs before its rank against a position means anything. */
+export const MIN_RANK_WEEKS = 3;
 const K_DVP = 3;
 /** Used only before any UFL stats exist this season (week 1). Rough UFL-scale guesses. */
 const DEFAULT_PRIOR: Record<Pos, { mean: number; sd: number }> = {
@@ -159,6 +163,20 @@ export function projectWeek(input: {
     return clamp(1 + (ratio - 1) * (g / (g + K_DVP)), 0.75, 1.25);
   };
 
+  // ---- Same thing as a rank, for display. A week when nobody at the position scored counts as 0 allowed. ----
+  const weeksDefended = new Map<number, number>();
+  for (const k of teamWeeks) {
+    const def = oppOf.get(k);
+    if (def != null) weeksDefended.set(def, (weeksDefended.get(def) ?? 0) + 1);
+  }
+  const perGame = (team: number, pos: Pos) => (allowed.get(`${team}:${pos}`)?.pts ?? 0) / weeksDefended.get(team)!;
+  const rankable = [...weeksDefended].filter(([, n]) => n >= MIN_RANK_WEEKS).map(([t]) => t);
+  const oppRank = (opp: number, pos: Pos) => {
+    if (!rankable.includes(opp) || !leaguePerTeamGame[pos]) return null;
+    const mine = perGame(opp, pos);
+    return { rank: 1 + rankable.filter((t) => perGame(t, pos) < mine - 1e-9).length, teams: rankable.length };
+  };
+
   // ---- Game environment from betting lines (optional) ----
   const implied = new Map<string, number>(); // `${week}:${team}` → implied points
   for (const l of input.lines ?? []) {
@@ -192,7 +210,7 @@ export function projectWeek(input: {
     const opp = t != null ? (oppOf.get(`${week}:${t}`) ?? null) : null;
     const hist = perPlayer.get(pl.id) ?? [];
     if (t == null || opp == null) {
-      out.set(pl.id, { mean: 0, sd: 0, floor: 0, ceiling: 0, pActive: 0, opp: null, matchup: 1, environment: 1, weather: 1, conditions: null, games: hist.length });
+      out.set(pl.id, { mean: 0, sd: 0, floor: 0, ceiling: 0, pActive: 0, opp: null, matchup: 1, environment: 1, weather: 1, conditions: null, oppRank: null, games: hist.length });
       continue;
     }
     const b = base[pos];
@@ -255,6 +273,7 @@ export function projectWeek(input: {
       environment: r2(environment),
       weather: r2(weather),
       conditions: w?.label ?? null,
+      oppRank: oppRank(opp, pos),
       games: hist.length,
     });
   }

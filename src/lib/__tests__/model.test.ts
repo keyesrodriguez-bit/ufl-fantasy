@@ -96,6 +96,16 @@ describe("projectWeek", () => {
     expect(proj.get(12)!.conditions).toBeNull();
   });
 
+  it("ranks opponents against a position (1 = toughest) once they've played 3 weeks", () => {
+    // Team 1's QB scores 25 every week, so team 2 is the easiest QB matchup; team 4's scores 5, so team 3 is the toughest.
+    const pts = steady.map((x) => (x.player_id === 11 ? { ...x, points: 25 } : x.player_id === 14 ? { ...x, points: 5 } : x));
+    const w4 = projectWeek({ players, games, points: pts, week: 4 }); // 1 v 3, 2 v 4
+    expect(w4.get(11)!.oppRank).toEqual({ rank: 1, teams: 4 });
+    expect(w4.get(14)!.oppRank).toEqual({ rank: 4, teams: 4 });
+    expect(w4.get(21)!.oppRank).toEqual({ rank: 1, teams: 4 }); // every WR scored the same: all tied
+    expect(projectWeek({ players, games, points: pts, week: 3 }).get(11)!.oppRank).toBeNull();
+  });
+
   it("never puts the floor below 0", () => {
     const pts = steady.map((x) => (x.player_id === 24 ? { ...x, points: x.week === 2 ? 25 : 0 } : x));
     const p = projectWeek({ players, games, points: pts, week: 4 }).get(24)!;

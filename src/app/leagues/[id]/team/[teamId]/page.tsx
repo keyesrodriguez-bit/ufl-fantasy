@@ -18,6 +18,7 @@ import { getSeasonPoints } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
 import { rosterAt, type Tx } from "@/lib/coach";
 import { getProjections } from "@/lib/model-server";
+import { shortConditions } from "@/lib/roster-stats";
 
 type Props = PageProps<"/leagues/[id]/team/[teamId]">;
 
@@ -123,6 +124,23 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
     players.filter((p) => p.status !== "released" && p.ufl_team_id && kickoffByUfl.has(p.ufl_team_id)).map((p) => [p.id, kickoffByUfl.get(p.ufl_team_id!)!]),
   );
 
+  // Who each player's team faces this week ("vs STL" / "@ STL"), and what he scored the week before.
+  const [{ data: uflTeams, error: ue }, { data: prev, error: pwe }] = await Promise.all([
+    supabase.from("ufl_teams").select("id, abbrev").eq("season", league.season),
+    supabase.rpc("league_player_week_points", { p_league: id }).eq("week", week - 1).in("player_id", players.map((p) => p.id)),
+  ]);
+  if (ue ?? pwe) throw new Error(`Couldn't load this team: ${(ue ?? pwe)!.message}`);
+  const abbrev = new Map((uflTeams ?? []).map((t) => [t.id as number, t.abbrev as string]));
+  const oppByUfl = new Map<number, string>();
+  for (const g of games ?? []) {
+    if (g.week !== week) continue;
+    oppByUfl.set(g.home_team_id, `vs ${abbrev.get(g.away_team_id) ?? "?"}`);
+    oppByUfl.set(g.away_team_id, `@ ${abbrev.get(g.home_team_id) ?? "?"}`);
+  }
+  const lastPoints: Record<number, number> = Object.fromEntries(
+    ((prev ?? []) as { player_id: number; points: number }[]).map((r) => [r.player_id, Number(r.points)]),
+  );
+
   const points: Record<number, number | null> = Object.fromEntries(
     ((pts ?? []) as { player_id: number; points: number; has_stats: boolean }[]).map((p) => [
       p.player_id,
@@ -138,8 +156,15 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   const isMine = teamId === myTeam?.id;
   // Model projections only matter for weeks still to be played.
   const model = sw?.is_final || league.draft_status !== "done" ? {} : await getProjections(league, week);
+  const playing = players.filter((p) => kickoffs[p.id]);
   const proj = Object.fromEntries(
-    players.filter((p) => model[p.id]).map((p) => [p.id, { mean: model[p.id].mean, floor: model[p.id].floor, ceiling: model[p.id].ceiling }]),
+    playing.filter((p) => model[p.id]).map((p) => [p.id, { mean: model[p.id].mean, floor: model[p.id].floor, ceiling: model[p.id].ceiling }]),
+  );
+  const matchups = Object.fromEntries(
+    playing.map((p) => [
+      p.id,
+      { opp: oppByUfl.get(p.ufl_team_id!)!, weather: shortConditions(model[p.id]?.conditions ?? null), rank: model[p.id]?.oppRank ?? null },
+    ]),
   );
 
   // Coming from "Add" or "Claim" on a free agent: show the whole team and ask who to drop.
@@ -204,12 +229,11 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           <>
             {teamOwnerLabel(team)}
             {!isMine && myTeam && league.draft_status === "done" && (
-              <>
-                {" · "}
-                <Link href={`/leagues/${id}/trades?to=${teamId}#propose`} className="font-semibold text-brand hover:underline">
+              <span className="mt-3 block">
+                <Link href={`/leagues/${id}/trades?to=${teamId}#propose`} className={btnGhost}>
                   Propose a trade
                 </Link>
-              </>
+              </span>
             )}
           </>
         }
@@ -291,6 +315,8 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           weekFinal={!!sw?.is_final}
           weekHasGames={kickoffByUfl.size > 0}
           proj={proj}
+          matchups={matchups}
+          lastPoints={lastPoints}
         />
       )}
     </>
