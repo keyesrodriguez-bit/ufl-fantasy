@@ -186,6 +186,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
                 leftLabel={mine ? "Your lineup" : teamName(o.leftId)}
                 rightLabel={mine ? "Theirs" : teamName(o.rightId)}
                 leagueId={id}
+                proj={model}
               />
             </section>
           </MatchupSwitcher>

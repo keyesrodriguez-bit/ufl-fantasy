@@ -162,7 +162,11 @@ export function ScoreBug({
       <div className={`numeral ${size} leading-none font-extrabold ${trails ? "text-[#c9d3e3]" : "text-white"}`}>
         {fmt(side.points)}
       </div>
-      {side.proj !== undefined && <div className="numeral mt-1 text-sm text-ink-muted">Proj {fmt(side.proj)}</div>}
+      {side.proj !== undefined && (
+        <div className={`numeral mt-1.5 leading-none ${compact ? "text-base" : "text-xl"}`}>
+          <span className="text-ink-muted">Proj</span> <span className="text-white">{fmt(side.proj)}</span>
+        </div>
+      )}
       {leads && <span className="sr-only">leading</span>}
     </div>
   );

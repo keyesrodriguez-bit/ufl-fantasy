@@ -19,10 +19,29 @@ function sub(r: LineupRow) {
   return `${team}${flexPos}`;
 }
 
-function Points({ r, win }: { r: LineupRow; win: boolean }) {
-  if (!r.player) return <span className="numeral text-lg text-muted">–</span>;
-  if (noPoints(r)) return <span className="numeral text-lg text-muted">–</span>;
-  return <span className={`numeral text-[19px] ${win ? "text-brand" : "text-ink"}`}>{fmt(r.points)}</span>;
+/**
+ * Score with the projection kept beside it: before a box score is in, the projection is the
+ * number shown (muted, labeled); after, it stays under the score for comparison.
+ */
+function Points({ r, win, proj, end = false }: { r: LineupRow; win: boolean; proj?: number; end?: boolean }) {
+  const hasProj = !!r.player && !!r.kickoff && proj !== undefined;
+  const waiting = !r.player || noPoints(r);
+  if (waiting && !hasProj) return <span className="numeral text-lg text-muted">–</span>;
+  return (
+    <span className={`numeral flex shrink-0 flex-col leading-none ${end ? "items-end" : "items-start"}`}>
+      {waiting ? (
+        <>
+          <span className="text-[19px] text-muted">{proj!.toFixed(1)}</span>
+          <span className="mt-1 text-[11px] text-muted">Proj</span>
+        </>
+      ) : (
+        <>
+          <span className={`text-[19px] ${win ? "text-brand" : "text-ink"}`}>{fmt(r.points)}</span>
+          {hasProj && <span className="mt-1 text-[11px] text-muted">Proj {proj!.toFixed(1)}</span>}
+        </>
+      )}
+    </span>
+  );
 }
 
 /** Slot-by-slot comparison of two lineups. Left is the viewer's team when they're in it. */
@@ -32,6 +51,7 @@ export function HeadToHead({
   leftLabel = "Lineup",
   rightLabel = "Lineup",
   leagueId,
+  proj = {},
 }: {
   left: LineupRow[];
   right: LineupRow[];
@@ -39,6 +59,8 @@ export function HeadToHead({
   rightLabel?: string;
   /** When set, player names link to their player card. */
   leagueId?: string;
+  /** Projected points by player id (open weeks only). */
+  proj?: Record<number, { mean: number }>;
 }) {
   const name = (r: LineupRow) =>
     r.player && leagueId ? (
@@ -74,13 +96,13 @@ export function HeadToHead({
                     {sub(l)}
                   </div>
                 </div>
-                <Points r={l} win={bothIn && l.points > r.points} />
+                <Points r={l} win={bothIn && l.points > r.points} proj={l.player ? proj[l.player.id]?.mean : undefined} end />
               </div>
               <div className="flex justify-center">
                 <PosBadge pos={l.slot === "FLEX" ? (l.player?.position ?? "DST") : pos} label={SLOT_LABEL[l.slot]} />
               </div>
               <div className="flex min-w-0 items-center justify-between gap-2">
-                <Points r={r} win={bothIn && r.points > l.points} />
+                <Points r={r} win={bothIn && r.points > l.points} proj={r.player ? proj[r.player.id]?.mean : undefined} />
                 <div className="min-w-0 text-right">
                   <div className={`truncate text-[13px] font-semibold ${r.player ? "" : "text-muted"}`}>{name(r)}</div>
                   <div className="flex items-center justify-end gap-1 truncate text-[11px] text-muted">
