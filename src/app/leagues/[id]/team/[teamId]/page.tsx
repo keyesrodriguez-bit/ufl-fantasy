@@ -200,12 +200,11 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           <>
             {teamOwnerLabel(team)}
             {!isMine && myTeam && league.draft_status === "done" && (
-              <>
-                {" · "}
-                <Link href={`/leagues/${id}/trades?to=${teamId}#propose`} className="font-semibold text-brand hover:underline">
+              <span className="mt-3 block">
+                <Link href={`/leagues/${id}/trades?to=${teamId}#propose`} className={btnGhost}>
                   Propose a trade
                 </Link>
-              </>
+              </span>
             )}
           </>
         }
