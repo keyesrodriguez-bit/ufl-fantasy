@@ -65,23 +65,23 @@ export function extractSide(box: FoxBoxScore, side: string, pbp: FoxPlays | null
   };
   // A kicker with no field goals isn't in Fox's box score. Place him by the kickoffs ("T.Brown kicks 62
   // yards from LOU 30") next to players we know, or, failing that, as the one the other team doesn't use.
-  const abbrSide = new Map<string, "mine" | "opp">();
+  // Printed names repeat ("J.Smith" on both teams), so a team's abbreviation goes by majority vote.
+  const votes = new Map<string, number>(); // > 0 = my side
+  const vote = (abbr: string, s: "mine" | "opp" | null) => s && votes.set(abbr, (votes.get(abbr) ?? 0) + (s === "mine" ? 1 : -1));
   const kicksFor = new Map<string, string>();
   const placeKickers = new Set<string>();
   for (const { text } of pbp.plays) {
-    for (const m of text.matchAll(/\b([A-Z]{2,4})-([A-Z][\w'’-]*\.[A-Z][\w'’-]*)/g)) {
-      const s = whose(m[2]);
-      if (s && !abbrSide.has(m[1])) abbrSide.set(m[1], s);
-    }
+    for (const m of text.matchAll(/\b([A-Z]{2,4})-([A-Z][\w'’-]*\.[A-Z][\w'’-]*)/g)) vote(m[1], whose(m[2]));
     const ko = text.match(/^(\S+(?: (?:Jr|Sr|II|III|IV)\.?)?) kicks .*?\bfrom ([A-Z]{2,4}) \d+/);
     if (ko) {
       kicksFor.set(key(ko[1]), ko[2]);
-      const s = whose(ko[1]);
-      if (s) abbrSide.set(ko[2], s);
+      vote(ko[2], whose(ko[1]));
     }
     const pk = text.match(/^(\S+(?: (?:Jr|Sr|II|III|IV)\.?)?) (?:extra point|(?:\d+ )?yards? (?:\S+-point )?field goal)/i);
     if (pk) placeKickers.add(key(pk[1]));
   }
+  const abbrSide = new Map<string, "mine" | "opp">();
+  for (const [abbr, n] of votes) if (n) abbrSide.set(abbr, n > 0 ? "mine" : "opp");
   if (abbrSide.size === 1) {
     const [[abbr, s]] = abbrSide;
     for (const a of kicksFor.values()) if (a !== abbr) abbrSide.set(a, s === "mine" ? "opp" : "mine");
@@ -202,7 +202,7 @@ export function extractSide(box: FoxBoxScore, side: string, pbp: FoxPlays | null
   const total = points();
   if (pbp.overtime) extra.push("This game went to overtime: add any shootout conversions as 2-pt conversions by hand.");
   else if (settled && score !== null && total !== score)
-    extra.push(`These stats add up to ${total} points, but the final score says ${score}. Check for a return touchdown or a missed score.`);
+    extra.push(`These stats add up to ${total} points, but the final score says ${score}. Look for a missed score, such as a teammate's fumble recovered for a touchdown.`);
   return { players: ex.players, dst: ex.dst, notes: [...notes, ...extra], plays: true, settled };
 }
 

@@ -110,6 +110,9 @@ describe("Fox play-by-play, odd cases", () => {
     ];
     expect(B("0/0", ...plays).players["N. New"]).toEqual({ pat_made: 1 });
     expect(A("0/0", ...plays).players["N. New"]).toBeUndefined();
+    // One shared printed name doesn't flip a team: R.Run tackles for B once, but the rest say otherwise.
+    const twin = ["Fumble RECOVERED by TWN-R.Run at CTA 9.", "Fumble RECOVERED by TWN-D.Block at CTA 9.", "PENALTY on TWN-D.Block, Holding, 10 yards, accepted."];
+    expect(B("0/0", ...twin, "N.New kicks 61 yards from TWN 30 to the CTA 4.", "*N.New extra point is good.").players["N. New"]).toEqual({ pat_made: 1 });
     // No kickoffs of his own: he's the one the other team doesn't use.
     expect(B("0/0", "*K.Boot extra point is good.", "*N.New extra point is good.").players["N. New"]).toEqual({ pat_made: 1 });
   });

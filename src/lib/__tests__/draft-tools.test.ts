@@ -29,7 +29,7 @@ describe("last season → draft ranking", () => {
   });
 
   const g = (name: string, guess: GameLineRow["guess"], points: number, n = 1): GameLineRow[] =>
-    Array.from({ length: n }, () => ({ name, short: name, team: "orlando-storm", guess, points, line: {} }));
+    Array.from({ length: n }, () => ({ name, short: name, team: "orlando-storm", guess, points }));
   it("ranks by value over replacement, follows players to new teams, damps one-game wonders", () => {
     const players: RankPlayer[] = [
       { id: 1, full_name: "Star Back", position: "RB", team: "DC" },

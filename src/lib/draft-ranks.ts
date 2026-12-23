@@ -6,7 +6,7 @@ import { linePoints } from "./points";
 
 export type Guess = "QB" | "RB" | "REC" | "K" | "DST";
 /** One player's (or defense's) game last season. `team` = Fox's team slug. */
-export type GameLineRow = { name: string; short: string; team: string; guess: Guess; points: number; line: StatLine };
+export type GameLineRow = { name: string; short: string; team: string; guess: Guess; points: number };
 
 /** Average points per made field goal when only the box score was read: it gives the count, not the distances. */
 const FG_AVG = 3.8;
@@ -25,16 +25,16 @@ export function gameLines(box: FoxBoxScore, pbp: FoxPlays | null = null): GameLi
       const [made, att] = (r.cells[kick!.columns.indexOf("FG")] ?? "").split("/").map(Number);
       if (Number.isFinite(made) && Number.isFinite(att)) kickers.set(r.name, ex.settled ? linePoints(ex.players[r.name] ?? {}) : made * FG_AVG - (att - made));
     }
-    for (const [name, points] of kickers) rows.push({ name, short: shortOf.get(name) ?? name, team: t.slug, guess: "K", points, line: ex.players[name] ?? {} });
+    for (const [name, points] of kickers) rows.push({ name, short: shortOf.get(name) ?? name, team: t.slug, guess: "K", points });
     for (const [name, line] of Object.entries(ex.players)) {
       if (kickers.has(name)) continue;
       const n = (k: string) => line[k] ?? 0;
       if (!Object.values(line).some((v) => v)) continue;
       const guess: Guess = n("pass_att") > n("rush_att") + n("targets") ? "QB" : n("rush_att") > Math.max(n("targets"), n("rec")) ? "RB" : "REC";
-      rows.push({ name, short: shortOf.get(name) ?? name, team: t.slug, guess, points: linePoints(line as StatLine), line: line as StatLine });
+      rows.push({ name, short: shortOf.get(name) ?? name, team: t.slug, guess, points: linePoints(line as StatLine) });
     }
     const allowed = box.teams.find((x) => x !== t)?.score ?? null;
-    rows.push({ name: t.slug, short: t.nickname, team: t.slug, guess: "DST", points: linePoints(ex.dst, allowed), line: ex.dst });
+    rows.push({ name: t.slug, short: t.nickname, team: t.slug, guess: "DST", points: linePoints(ex.dst, allowed) });
     return rows;
   });
 }
