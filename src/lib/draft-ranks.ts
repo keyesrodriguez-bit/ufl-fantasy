@@ -1,40 +1,40 @@
 // Draft rankings from last season's box scores. Pure, so it can be unit-tested.
-import { extract, matchName, normName, type StatLine } from "./boxscore";
+import { matchName, normName, type StatLine } from "./boxscore";
+import { extractSide, type FoxPlays } from "./fox-plays";
 import { teamSlug, type FoxBoxScore } from "./foxsports";
 import { linePoints } from "./points";
 
 export type Guess = "QB" | "RB" | "REC" | "K" | "DST";
 /** One player's (or defense's) game last season. `team` = Fox's team slug. */
-export type GameLineRow = { name: string; short: string; team: string; guess: Guess; points: number };
+export type GameLineRow = { name: string; short: string; team: string; guess: Guess; points: number; line: StatLine };
 
-/** Average points per made field goal when the box score only gives the count (3 / 4 / 5 by distance). */
+/** Average points per made field goal when only the box score was read: it gives the count, not the distances. */
 const FG_AVG = 3.8;
 
 /** Every scoring line in one box score. Box scores don't list positions, so `guess` goes by usage. */
-export function gameLines(box: FoxBoxScore): GameLineRow[] {
+export function gameLines(box: FoxBoxScore, pbp: FoxPlays | null = null): GameLineRow[] {
   return box.teams.flatMap((t) => {
     const mine = box.sections.filter((s) => s.team === t.nickname);
-    const opp = box.sections.filter((s) => s.team !== t.nickname);
     if (!mine.length) return [];
-    const ex = extract(mine, opp);
+    const ex = extractSide(box, t.nickname, pbp);
     const shortOf = new Map(mine.flatMap((s) => s.rows.map((r) => [r.name, r.short ?? r.name] as const)));
     const rows: GameLineRow[] = [];
     const kick = mine.find((s) => s.kind === "Kicking");
     const kickers = new Map<string, number>();
     for (const r of kick?.rows ?? []) {
       const [made, att] = (r.cells[kick!.columns.indexOf("FG")] ?? "").split("/").map(Number);
-      if (Number.isFinite(made) && Number.isFinite(att)) kickers.set(r.name, made * FG_AVG - (att - made));
+      if (Number.isFinite(made) && Number.isFinite(att)) kickers.set(r.name, ex.settled ? linePoints(ex.players[r.name] ?? {}) : made * FG_AVG - (att - made));
     }
-    for (const [name, points] of kickers) rows.push({ name, short: shortOf.get(name) ?? name, team: t.slug, guess: "K", points });
+    for (const [name, points] of kickers) rows.push({ name, short: shortOf.get(name) ?? name, team: t.slug, guess: "K", points, line: ex.players[name] ?? {} });
     for (const [name, line] of Object.entries(ex.players)) {
       if (kickers.has(name)) continue;
       const n = (k: string) => line[k] ?? 0;
       if (!Object.values(line).some((v) => v)) continue;
       const guess: Guess = n("pass_att") > n("rush_att") + n("targets") ? "QB" : n("rush_att") > Math.max(n("targets"), n("rec")) ? "RB" : "REC";
-      rows.push({ name, short: shortOf.get(name) ?? name, team: t.slug, guess, points: linePoints(line as StatLine) });
+      rows.push({ name, short: shortOf.get(name) ?? name, team: t.slug, guess, points: linePoints(line as StatLine), line: line as StatLine });
     }
     const allowed = box.teams.find((x) => x !== t)?.score ?? null;
-    rows.push({ name: t.slug, short: t.nickname, team: t.slug, guess: "DST", points: linePoints(ex.dst, allowed) });
+    rows.push({ name: t.slug, short: t.nickname, team: t.slug, guess: "DST", points: linePoints(ex.dst, allowed), line: ex.dst });
     return rows;
   });
 }

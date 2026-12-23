@@ -5,13 +5,13 @@ import { findFoxGame, parseFoxScores } from "../foxsports";
 import { projectTeam } from "../projection";
 import { weekPhase } from "../week-phase";
 
-const team = (lines: TeamPreview["lines"], notes: string[] = []): TeamPreview => ({ teamId: 1, abbrev: "ORL", oppScore: 10, lines, dst: { playerId: 9, line: { sacks: 2 } }, notes });
+const team = (lines: TeamPreview["lines"], notes: string[] = []): TeamPreview => ({ teamId: 1, abbrev: "ORL", oppScore: 10, lines, dst: { playerId: 9, line: { sacks: 2 } }, notes, plays: false, settled: false });
 const sheets = { 1: [{ id: 1, full_name: "John Smith", position: "WR" }, { id: 2, full_name: "Al Back", position: "RB" }] };
 
 describe("automatic import picks", () => {
   it("saves clean matches and the DST, passes parser notes on", () => {
     const r = autoPicks([team([{ name: "John Smith", short: "J. Smith", playerId: 1, line: { rec: 3, rec_yds: 40 } }], ["K note"])], sheets);
-    expect(r.picks).toEqual([{ playerId: 1, line: { rec: 3, rec_yds: 40 } }, { playerId: 9, line: { sacks: 2 } }]);
+    expect(r.picks).toEqual([{ playerId: 1, line: { rec: 3, rec_yds: 40 }, plays: false }, { playerId: 9, line: { sacks: 2 }, plays: false }]);
     expect(r.notes).toEqual(["ORL: K note"]);
   });
 
@@ -23,7 +23,7 @@ describe("automatic import picks", () => {
       ])],
       sheets,
     );
-    expect(r.picks[0]).toEqual({ playerId: 1, line: { rec: 3, rec_yds: 40 } });
+    expect(r.picks[0]).toEqual({ playerId: 1, line: { rec: 3, rec_yds: 40 }, plays: false });
     expect(r.notes).toEqual(["ORL: Jalen Smith could be John Smith, not saved (9 Rec, 150 Rec yds)."]);
   });
 

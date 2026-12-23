@@ -1,12 +1,12 @@
 import { revalidatePath } from "next/cache";
 import { anonDb, sendScoresReady } from "@/lib/push";
-import { foxHtml } from "@/lib/fox-fetch";
+import { foxGame, foxHtml } from "@/lib/fox-fetch";
 import { autoPicks, importRows, teamPreview, type SheetPlayer, type TeamPreview } from "@/lib/fox-import";
-import { findFoxGame, foxBoxScoreUrl, foxScoresUrl, foxSideFor, parseFoxBoxScore, parseFoxScores, type FoxGameLink } from "@/lib/foxsports";
+import { findFoxGame, foxScoresUrl, foxSideFor, parseFoxScores, type FoxGameLink } from "@/lib/foxsports";
 
 /**
  * Automatic scoring. The database calls this every 30 minutes, but only while a game that kicked
- * off 3+ hours ago has no score (021 + 021b SQL). For each one: read the Fox Sports box score,
+ * off 3+ hours ago has no score (021 + 021b SQL). For each one: read the Fox Sports box score and play-by-play,
  * save the stats and final score, and leave a note for anything a person should check. When the
  * week's last game is in, admins get a "ready to finalize" notification.
  *
@@ -50,28 +50,33 @@ export async function GET() {
 
 async function scoreGame(db: ReturnType<typeof anonDb>, key: string, g: Due, linksFor: (week: number) => Promise<FoxGameLink[]>): Promise<number> {
   const ids = [g.home_team_id, g.away_team_id];
-  const [{ data: teams, error: e1 }, { data: players, error: e2 }] = await Promise.all([
+  const [{ data: teams, error: e1 }, { data: players, error: e2 }, { data: game, error: e3 }] = await Promise.all([
     db.from("ufl_teams").select("id, name, abbrev").in("id", ids),
     db.from("players").select("id, full_name, position, ufl_team_id").eq("season", g.season).in("ufl_team_id", ids).neq("status", "released"),
+    db.from("ufl_games").select("kickoff_at").eq("id", g.game_id).maybeSingle(),
   ]);
-  if (e1 || e2) throw new Error((e1 ?? e2)!.message);
+  if (e1 || e2 || e3) throw new Error((e1 ?? e2 ?? e3)!.message);
   const home = teams?.find((t) => t.id === g.home_team_id);
   const away = teams?.find((t) => t.id === g.away_team_id);
   if (!home || !away) throw new Error("Team not found.");
 
   const link = findFoxGame(await linksFor(g.week), home.name, away.name, g.season);
   if (!link) throw new Error(`Not on Fox Sports' week ${g.week} page.`);
-  const box = parseFoxBoxScore(await foxHtml(foxBoxScoreUrl(link.path)));
+  const { box, pbp } = await foxGame(link.path);
   if (!box.final) throw new Error("Not final on Fox Sports yet.");
   if (!box.sections.length) throw new Error("Fox's page has no box score yet.");
 
   const sheets: Record<number, SheetPlayer[]> = {};
   for (const p of players ?? []) (sheets[p.ufl_team_id] ??= []).push({ id: p.id, full_name: p.full_name, position: p.position });
-  const previews = [home, away].map((t) => teamPreview(box, t, sheets[t.id] ?? []));
+  const previews = [home, away].map((t) => teamPreview(box, t, sheets[t.id] ?? [], pbp));
   if (previews.some((p) => !p)) throw new Error("Couldn't tell which side is which team.");
   const sides = previews as TeamPreview[];
   // Fox can mark a game final a moment before the tables fill in; an empty side means wait.
   for (const s of sides) if (!s.lines.length) throw new Error(`No ${s.abbrev} player stats on Fox yet.`);
+  // Same for the play-by-play (PATs, FG distances, conversions). Give it 6 hours from kickoff, then
+  // save the box score anyway; the notes say what to add by hand.
+  if (sides.some((s) => !s.settled) && Date.now() - Date.parse(game?.kickoff_at ?? "") < 6 * 3600e3)
+    throw new Error("Fox's play-by-play isn't complete yet.");
   const scoreOf = (t: { name: string }) => box.teams.find((x) => x.nickname === foxSideFor(box, t.name))?.score ?? null;
   const homeScore = scoreOf(home);
   const awayScore = scoreOf(away);

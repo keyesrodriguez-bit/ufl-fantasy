@@ -10,9 +10,9 @@ import { getProfile } from "@/lib/auth";
 import { easternLocalToIso, formatEastern } from "@/lib/time";
 import { parseSchedule } from "@/lib/schedule-import";
 import type { ActionResult } from "@/components/action-form";
-import { STAT_FIELDS } from "@/lib/stats";
-import { findFoxGame, foxBoxScoreUrl, foxScoresUrl, foxSideFor, parseFoxBoxScore, parseFoxScores, type FoxGameLink } from "@/lib/foxsports";
-import { foxHtml } from "@/lib/fox-fetch";
+import { readStatSheet } from "@/lib/stat-sheet";
+import { findFoxGame, foxBoxScoreUrl, foxScoresUrl, foxSideFor, parseFoxScores, type FoxGameLink } from "@/lib/foxsports";
+import { foxGame, foxHtml } from "@/lib/fox-fetch";
 import { importRows, teamPreview, type Pick, type SheetPlayer, type TeamPreview } from "@/lib/fox-import";
 
 
@@ -75,7 +75,10 @@ export async function deleteGame(_p: ActionResult, fd: FormData): Promise<Action
   return null;
 }
 
-/** Form fields are named "<playerId>.<stat>". Saves one row per listed player. */
+/**
+ * Saves one team's stat sheet. Players whose boxes are all blank or 0 didn't play: they get no
+ * row, and a row saved for them earlier is removed (see readStatSheet).
+ */
 export async function saveTeamStats(_p: ActionResult, fd: FormData): Promise<ActionResult> {
   const denied = await adminOrError();
   if (denied) return { error: denied };
@@ -85,42 +88,37 @@ export async function saveTeamStats(_p: ActionResult, fd: FormData): Promise<Act
     .split(",")
     .map(Number)
     .filter(Boolean);
-
-  const rows = [];
-  for (const pid of ids) {
-    const row: Record<string, number | null> = { player_id: pid, season, week };
-    for (const f of STAT_FIELDS) {
-      const raw = fd.get(`${pid}.${f}`);
-      if (raw === null) {
-        row[f] = f === "points_allowed" ? null : 0;
-        continue;
-      }
-      const v = String(raw).trim();
-      if (v === "") {
-        row[f] = f === "points_allowed" ? null : 0;
-        continue;
-      }
-      const n = Number(v);
-      if (!Number.isFinite(n)) return { error: `"${v}" isn't a number.` };
-      if (f !== "sacks" && !Number.isInteger(n)) return { error: `Only sacks can have decimals ("${v}").` };
-      row[f] = n;
-    }
-    rows.push(row);
-  }
-  if (rows.length === 0) return { error: "No players to save." };
+  if (ids.length === 0) return { error: "No players to save." };
+  const { rows, empty, error: bad } = readStatSheet(ids, (f) => fd.get(f) as string | null, season, week);
+  if (bad) return { error: bad };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("player_week_stats").upsert(rows, { onConflict: "player_id,season,week" });
-  if (error) return { error: error.message };
+  if (rows.length) {
+    const { error } = await supabase.from("player_week_stats").upsert(rows, { onConflict: "player_id,season,week" });
+    if (error) return { error: error.message };
+  }
+  let removed = 0;
+  if (empty.length) {
+    const { data, error } = await supabase
+      .from("player_week_stats")
+      .delete()
+      .eq("season", season)
+      .eq("week", week)
+      .in("player_id", empty)
+      .select("player_id");
+    if (error) return { error: `Stats saved, but clearing the blank rows failed: ${error.message}` };
+    removed = data?.length ?? 0;
+  }
   revalidatePath("/admin/stats");
   revalidatePath("/leagues", "layout");
   const { data: sw } = await supabase.from("stat_weeks").select("is_final").eq("season", season).eq("week", week).maybeSingle();
-  if (sw?.is_final) {
-    return {
-      ok: `Saved stats for ${rows.length} players. Week ${week} is already final: click Finalize again to apply these to scores, standings and playoffs.`,
-    };
-  }
-  return { ok: `Saved stats for ${rows.length} players. Fantasy scores update right away (provisional until you finalize the week).` };
+  const people = (n: number) => `${n} player${n === 1 ? "" : "s"}`;
+  const did = `Saved stats for ${people(rows.length)}.${empty.length ? ` ${people(empty.length)} left blank (didn't play)${removed ? `, ${removed} old row${removed === 1 ? "" : "s"} removed` : ""}.` : ""}`;
+  return {
+    ok: sw?.is_final
+      ? `${did} Week ${week} is already final: click Re-finalize to apply these to scores, standings and playoffs.`
+      : `${did} Fantasy scores update right away (provisional until you finalize the week).`,
+  };
 }
 
 export async function finalizeWeek(_p: ActionResult, fd: FormData): Promise<ActionResult> {
@@ -207,9 +205,9 @@ export async function previewFoxWeek(season: number, week: number): Promise<FoxW
       if (!link) return { ...base, problem: `Not on Fox Sports' week ${week} page.` };
       const url = foxBoxScoreUrl(link.path);
       try {
-        const box = parseFoxBoxScore(await foxHtml(url));
+        const { box, pbp } = await foxGame(link.path);
         if (!box.sections.length) return { ...base, url, problem: "Fox's page has no box score yet." };
-        const tp = [home, away].map((t) => teamPreview(box, t, sheets[t.id] ?? []));
+        const tp = [home, away].map((t) => teamPreview(box, t, sheets[t.id] ?? [], pbp));
         const score = (t: { name: string }) => box.teams.find((x) => x.nickname === foxSideFor(box, t.name))?.score ?? null;
         return {
           ...base,

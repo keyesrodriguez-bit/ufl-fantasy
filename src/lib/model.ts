@@ -22,7 +22,9 @@
 export type Pos = "QB" | "RB" | "WR" | "TE" | "K" | "DST";
 export type ModelPlayer = { id: number; position: Pos; uflTeamId: number | null };
 export type ModelGame = { week: number; home: number; away: number };
-export type WeekPoints = { week: number; player_id: number; points: number };
+/** `usage` = his passes, carries and targets that week (missing = unknown). */
+export type WeekPoints = { week: number; player_id: number; points: number; usage?: { pass_att: number; rush_att: number; targets: number } };
+export type Tune = { k?: number; usage?: number; regulars?: boolean };
 /** Sportsbook line for one game: home spread (negative = home favored) and total. */
 export type GameLine = { week: number; home: number; away: number; spread: number; total: number };
 /** Game-day weather multipliers per position (see weather.ts) and a short conditions label. */
@@ -83,6 +85,7 @@ export function projectWeek(input: {
   week: number;
   lines?: GameLine[];
   weather?: GameWeatherInput[];
+  tune?: Tune;
 }): Map<number, Projection> {
   const { players, games, week } = input;
   const past = input.points.filter((p) => p.week < week);
@@ -106,13 +109,20 @@ export function projectWeek(input: {
 
   // ---- Position baselines (per player-game) ----
   const byPos: Record<Pos, number[]> = { QB: [], RB: [], WR: [], TE: [], K: [], DST: [] };
-  const perPlayer = new Map<number, { week: number; points: number }[]>();
+  const perPlayer = new Map<number, { week: number; points: number; opp: number }[]>();
+  const raw = (p: WeekPoints) => (p.usage ? 0.4 * p.usage.pass_att + 0.6 * p.usage.rush_att + 1.2 * p.usage.targets : 0);
   for (const p of past) {
     const pos = posOf.get(p.player_id);
     if (!pos) continue;
     byPos[pos].push(p.points);
     if (!perPlayer.has(p.player_id)) perPlayer.set(p.player_id, []);
-    perPlayer.get(p.player_id)!.push({ week: p.week, points: p.points });
+    perPlayer.get(p.player_id)!.push({ week: p.week, points: p.points, opp: raw(p) });
+  }
+  const scale = {} as Record<Pos, number>;
+  for (const pos of POSITIONS) {
+    let a = 0, b = 0;
+    for (const [id, g] of perPlayer) if (posOf.get(id) === pos) for (const x of g) { a += x.points; b += x.opp; }
+    scale[pos] = b ? a / b : 0;
   }
   const base = {} as Record<Pos, { mean: number; sd: number; backup: number }>;
   for (const pos of POSITIONS) {
@@ -129,7 +139,7 @@ export function projectWeek(input: {
       .map(([, g]) => g.reduce((s, x) => s + x.points, 0) / g.length);
     const m = xs.reduce((s, x) => s + x, 0) / xs.length;
     const sd = Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, xs.length - 1));
-    base[pos] = { mean: avgs.reduce((s, x) => s + x, 0) / avgs.length, sd: Math.max(sd, 2), backup: quantile(avgs, 0.25) };
+    base[pos] = { mean: input.tune?.regulars ? m : avgs.reduce((s, x) => s + x, 0) / avgs.length, sd: Math.max(sd, 2), backup: quantile(avgs, 0.25) };
   }
 
   // ---- Matchup (defense vs position): points a position scores against each team ----
@@ -234,8 +244,14 @@ export function projectWeek(input: {
       let wVar = 0;
       for (const h of hist) wVar += RECENCY ** (asOf - h.week - 1) * (h.points - wMean) ** 2;
       wVar = hist.length > 1 ? wVar / wSum : b.sd ** 2;
-      const k = K_MEAN[pos];
-      mu = (wSum * wMean + k * b.mean) / (wSum + k);
+      const k = K_MEAN[pos] * (input.tune?.k ?? 1);
+      let prior = b.mean;
+      const u = input.tune?.usage;
+      if (u !== undefined && scale[pos]) {
+        const x = hist.reduce((s, h) => s + RECENCY ** (asOf - h.week - 1) * h.opp, 0) / wSum * scale[pos];
+        prior = (wSum * x + u * b.mean) / (wSum + u);
+      }
+      mu = (wSum * wMean + k * prior) / (wSum + k);
       sd2 = (wSum * wVar + K_SD * b.sd ** 2) / (wSum + K_SD);
     } else {
       mu = b.backup;

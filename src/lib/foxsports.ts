@@ -167,4 +167,5 @@ export function foxSideFor(box: FoxBoxScore, teamName: string): string | null {
 }
 
 export const foxBoxScoreUrl = (path: string) => `https://www.foxsports.com${path}?tab=boxscore`;
+export const foxPlaysUrl = (path: string) => `https://www.foxsports.com${path}?tab=playbyplay`;
 export const foxScoresUrl = (week: number) => `https://www.foxsports.com/ufl/scores?seasonType=reg&week=${week}`;

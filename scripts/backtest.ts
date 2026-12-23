@@ -4,12 +4,14 @@
 // position. Reads the web only; touches no database. Box scores don't list positions, so WR and TE
 // are one group, and neither betting lines nor weather are included.
 import { gameLines, type Guess } from "../src/lib/draft-ranks";
-import { foxBoxScoreUrl, foxScoresUrl, parseFoxBoxScore, parseFoxScores } from "../src/lib/foxsports";
-import { projectWeek, type ModelGame, type ModelPlayer, type Pos, type WeekPoints } from "../src/lib/model";
+import { extractSide, parseFoxPlays } from "../src/lib/fox-plays";
+import { foxBoxScoreUrl, foxPlaysUrl, foxScoresUrl, parseFoxBoxScore, parseFoxScores } from "../src/lib/foxsports";
+import { projectWeek, type ModelGame, type ModelPlayer, type Pos, type Tune, type WeekPoints } from "../src/lib/model";
 
 const season = Number(process.argv[2] ?? 2026);
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 const skipped: string[] = [];
+let unsettled = 0;
 /** One page every 3 seconds, to go easy on the site. A page it won't serve is skipped, not retried. */
 const get = async (url: string) => {
   await new Promise((r) => setTimeout(r, 3000));
@@ -31,12 +33,21 @@ for (let week = 1; week <= 10; week++) {
     const box = parseFoxBoxScore(await get(foxBoxScoreUrl(l.path)));
     if (!box.final || box.teams.length !== 2) continue;
     games.push({ week, home: teamId(box.teams[1].slug), away: teamId(box.teams[0].slug) });
-    for (const r of gameLines(box)) {
+    const html = await get(foxPlaysUrl(l.path));
+    const pbp = html ? parseFoxPlays(html) : null;
+    for (const t of box.teams) {
+      const x = extractSide(box, t.nickname, pbp);
+      if (!x.settled) unsettled++;
+      for (const n of x.notes) console.log(`check | wk ${week} game ${l.id} ${t.nickname}: ${n}`);
+      if (week <= 2) console.log(`plays | wk ${week} game ${l.id} ${t.nickname}: ${JSON.stringify(Object.fromEntries(Object.entries({ ...x.players, DST: x.dst }).map(([n, y]) => [n, Object.fromEntries(Object.entries(y).filter(([k, v]) => v && /^(pat|fg|conv|safe|block)/.test(k)))]).filter(([, y]) => Object.keys(y as object).length)))}`);
+    }
+    for (const r of gameLines(box, pbp)) {
       const key = `${r.team}|${r.name}`;
       const p = people.get(key) ?? { id: people.size + 1, team: teamId(r.team), guesses: {} };
       p.guesses[r.guess] = (p.guesses[r.guess] ?? 0) + 1;
       people.set(key, p);
-      points.push({ week, player_id: p.id, points: r.points });
+      const n = (k: string) => r.line[k] ?? 0;
+      points.push({ week, player_id: p.id, points: r.points, usage: { pass_att: n("pass_att"), rush_att: n("rush_att"), targets: n("targets") } });
     }
   }
 }
@@ -47,6 +58,7 @@ const players: ModelPlayer[] = [...people.values()].map((p) => ({
   position: POS[Object.entries(p.guesses).sort((a, b) => b[1] - a[1])[0][0] as Guess],
 }));
 for (const x of skipped) console.log(`skipped: ${x}`);
+console.log(`team sheets where plays and box score disagree: ${unsettled}`);
 console.log(`${season}: ${games.length} games, ${players.length} players, ${points.length} player-games`);
 
 const posOf = new Map(players.map((p) => [p.id, p.position]));
@@ -73,3 +85,37 @@ for (let week = 2; week <= 10; week++) {
 console.log("group | player-games | model miss | PPG miss | model better by | inside floor-ceiling");
 for (const [k, a] of table)
   console.log(`${k} | ${a.n} | ${(a.model / a.n).toFixed(2)} | ${(a.ppg / a.n).toFixed(2)} | ${((1 - a.model / a.ppg) * 100).toFixed(1)}% | ${((a.inside / a.n) * 100).toFixed(0)}%`);
+
+// ---- variants ----
+const STARTERS: Record<string, number> = { QB: 8, RB: 16, WR: 24, K: 8, DST: 8 };
+const variants: Record<string, Tune> = {
+  current: {}, "k x0.5": { k: 0.5 }, "k x0.25": { k: 0.25 }, regulars: { regulars: true },
+  "usage0": { usage: 0 }, "usage0.5": { usage: 0.5 }, "usage1": { usage: 1 }, "usage2": { usage: 2 },
+  "usage0.5 k1.5": { usage: 0.5, k: 1.5 }, "usage0.5 k2": { usage: 0.5, k: 2 }, "usage1 k0.5": { usage: 1, k: 0.5 }, "usage0.5 k0.5": { usage: 0.5, k: 0.5 },
+};
+console.log("variant | group | n | miss | bias (actual - projected) | PPG bias");
+for (const [name, tune] of Object.entries(variants)) {
+  const acc = new Map<string, { n: number; miss: number; bias: number; pb: number }>();
+  for (let week = 2; week <= 10; week++) {
+    const proj = projectWeek({ players, games, points, week, tune });
+    const before = new Map<number, number[]>();
+    for (const x of points) if (x.week < week) before.set(x.player_id, [...(before.get(x.player_id) ?? []), x.points]);
+    const ppg = (id: number) => { const h = before.get(id)!; return h.reduce((a, b) => a + b, 0) / h.length; };
+    const starters = new Set<number>();
+    for (const [pos, n] of Object.entries(STARTERS))
+      [...before.keys()].filter((id) => posOf.get(id) === pos).sort((a, b) => ppg(b) - ppg(a)).slice(0, n).forEach((id) => starters.add(id));
+    for (const x of points.filter((x) => x.week === week)) {
+      const pr = proj.get(x.player_id);
+      if (!pr || !before.has(x.player_id) || pr.pActive === 0) continue;
+      const m = pr.mean / pr.pActive;
+      const pos = posOf.get(x.player_id)!;
+      const st = starters.has(x.player_id);
+      const groups = ["all", ...(st ? ["starters", `starters ${pos}`, week <= 4 ? "starters wk2-4" : "starters wk5-10"] : ["bench"])];
+      for (const g of groups) {
+        const a = acc.get(g) ?? { n: 0, miss: 0, bias: 0, pb: 0 };
+        acc.set(g, { n: a.n + 1, miss: a.miss + Math.abs(m - x.points), bias: a.bias + x.points - m, pb: a.pb + x.points - ppg(x.player_id) });
+      }
+    }
+  }
+  for (const [g, a] of [...acc].sort()) console.log(`V | ${name} | ${g} | ${a.n} | ${(a.miss / a.n).toFixed(3)} | ${(a.bias / a.n).toFixed(2)} | ${(a.pb / a.n).toFixed(2)}`);
+}

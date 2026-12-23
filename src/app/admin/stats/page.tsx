@@ -155,8 +155,8 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
             })}
           </ul>
           <p className="mt-3 text-xs text-muted">
-            Runs every 30 minutes once a game should be over, and never changes stats you typed. 2-pt and 3-pt tries, safeties and blocked kicks
-            aren&apos;t in box scores, so add those on the sheets below.
+            Runs every 30 minutes once a game should be over, and never changes stats you typed. PATs, field-goal distances, conversions,
+            safeties and blocked kicks come from the play-by-play. Anything it couldn&apos;t settle is listed above.
           </p>
         </Card>
       )}
@@ -199,7 +199,7 @@ async function StatsContent({ searchParams }: { searchParams: Props["searchParam
               <input type="hidden" name="week" value={week} />
               <input type="hidden" name="player_ids" value={sorted.map((p) => p.id).join(",")} />
               <p className="text-xs text-muted">
-                Blank = 0. Count overtime-shootout conversions as 2-pt conversions. Players marked{" "}
+                Leave a player blank if he didn&apos;t play: he gets no stats, so it won&apos;t count as a 0. Count overtime-shootout conversions as 2-pt conversions. Players marked{" "}
                 <span className="font-semibold text-brand">●</span> already have stats saved this week.
               </p>
               {POS_ORDER.map((pos) => {

@@ -17,7 +17,7 @@ const describe = (line: StatLine | undefined) =>
 /**
  * One click per week: download every game's Fox Sports box score, show what it read and who it
  * matched, then "Save all" writes the stats and final scores. The per-team sheet below stays
- * for fixes (and for 2-pt / safeties / blocked kicks, which no box score has).
+ * for fixes.
  */
 export function FoxWeekImport({ season, week }: { season: number; week: number }) {
   const router = useRouter();
@@ -50,10 +50,10 @@ export function FoxWeekImport({ season, week }: { season: number; week: number }
       for (const t of g.teams) {
         for (const l of t.lines) {
           const pid = pickMap[key(g.gameId, t.teamId, l.name)];
-          if (pid !== "" && pid !== undefined) picks.push({ playerId: pid, line: l.line });
+          if (pid !== "" && pid !== undefined) picks.push({ playerId: pid, line: l.line, plays: t.plays });
         }
         if (t.dst.playerId) {
-          picks.push({ playerId: t.dst.playerId, line: t.dst.line });
+          picks.push({ playerId: t.dst.playerId, line: t.dst.line, plays: t.plays });
           dstPointsAllowed.push({ playerId: t.dst.playerId, pa: t.oppScore });
         }
       }
@@ -81,9 +81,9 @@ export function FoxWeekImport({ season, week }: { season: number; week: number }
       </summary>
       <div className="space-y-3 px-4 pb-4 sm:px-5 sm:pb-5">
         <p className="text-sm text-muted">
-          Downloads each week {week} box score from foxsports.com and matches the names. Nothing saves until you click{" "}
-          <span className="font-semibold text-ink">Save all</span>. 2-pt / 3-pt tries, safeties, blocked kicks and field-goal
-          distances for kickers with 2+ makes still go in by hand on the team sheets below (they&apos;re kept on re-import).
+          Downloads each week {week} box score and play-by-play from foxsports.com and matches the names. Nothing saves until you
+          click <span className="font-semibold text-ink">Save all</span>, which replaces what&apos;s on the team sheets for the matched
+          players. PATs, field-goal distances, 2-pt / 3-pt tries, safeties and blocked kicks are included.
         </p>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={preview} disabled={pending} className={btn}>
@@ -158,8 +158,8 @@ export function FoxWeekImport({ season, week }: { season: number; week: number }
                   </table>
                   {t.notes.length > 0 && (
                     <ul className="list-disc px-8 py-2 text-xs text-muted">
-                      {t.notes.map((n) => (
-                        <li key={n}>{n}</li>
+                      {t.notes.map((n, i) => (
+                        <li key={i}>{n}</li>
                       ))}
                     </ul>
                   )}
