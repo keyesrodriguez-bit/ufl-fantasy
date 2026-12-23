@@ -63,6 +63,36 @@ export function extractSide(box: FoxBoxScore, side: string, pbp: FoxPlays | null
     if (m && o && kind) return m.kinds.has(kind) === o.kinds.has(kind) ? null : m.kinds.has(kind) ? "mine" : "opp";
     return m && o ? null : m ? "mine" : o ? "opp" : null;
   };
+  // A kicker with no field goals isn't in Fox's box score. Place him by the kickoffs ("T.Brown kicks 62
+  // yards from LOU 30") next to players we know, or, failing that, as the one the other team doesn't use.
+  const abbrSide = new Map<string, "mine" | "opp">();
+  const kicksFor = new Map<string, string>();
+  const placeKickers = new Set<string>();
+  for (const { text } of pbp.plays) {
+    for (const m of text.matchAll(/\b([A-Z]{2,4})-([A-Z][\w'’-]*\.[A-Z][\w'’-]*)/g)) {
+      const s = whose(m[2]);
+      if (s && !abbrSide.has(m[1])) abbrSide.set(m[1], s);
+    }
+    const ko = text.match(/^(\S+(?: (?:Jr|Sr|II|III|IV)\.?)?) kicks .*?\bfrom ([A-Z]{2,4}) \d+/);
+    if (ko) {
+      kicksFor.set(key(ko[1]), ko[2]);
+      const s = whose(ko[1]);
+      if (s) abbrSide.set(ko[2], s);
+    }
+    const pk = text.match(/^(\S+(?: (?:Jr|Sr|II|III|IV)\.?)?) (?:extra point|(?:\d+ )?yards? (?:\S+-point )?field goal)/i);
+    if (pk) placeKickers.add(key(pk[1]));
+  }
+  if (abbrSide.size === 1) {
+    const [[abbr, s]] = abbrSide;
+    for (const a of kicksFor.values()) if (a !== abbr) abbrSide.set(a, s === "mine" ? "opp" : "mine");
+  }
+  const kickerSide = (printed: string): "mine" | "opp" | null => {
+    const direct = (x: string) => whose(x, "Kicking") ?? abbrSide.get(kicksFor.get(key(x)) ?? "") ?? null;
+    const s = direct(printed);
+    if (s || placeKickers.size !== 2) return s;
+    const other = direct([...placeKickers].find((k) => k !== key(printed)) ?? "");
+    return other ? (other === "mine" ? "opp" : "mine") : null;
+  };
   const extra: string[] = [];
   const add = (printed: string, stat: string) => {
     const name = myRows.get(key(printed))?.name ?? printed.replace(/^([A-Za-z'’-]+)\.\s*/, "$1. ");
@@ -74,6 +104,7 @@ export function extractSide(box: FoxBoxScore, side: string, pbp: FoxPlays | null
   let safeties = 0;
   let blocked = 0;
   let other = 0; // points from plays with no fantasy stat of their own
+  let returnTds = 0; // kickoffs, punts and blocked kicks run back
   let conv = 0; // conversion points, whoever gets the credit
   const unsure = (text: string) => extra.push(`Couldn't tell who this play belongs to, add it by hand: "${text.slice(0, 160)}"`);
 
@@ -83,7 +114,7 @@ export function extractSide(box: FoxBoxScore, side: string, pbp: FoxPlays | null
     const punt = text.match(/^(\S+(?: (?:Jr|Sr|II|III|IV)\.?)?) punts\b/i);
     const kick = fg ?? pat ?? punt;
     if (kick) {
-      const team = whose(kick[1], punt ? "Punting" : "Kicking");
+      const team = punt ? whose(kick[1], "Punting") : kickerSide(kick[1]);
       const isBlocked = /is blocked|blocked the kick/i.test(text);
       const matters = !punt || isBlocked;
       if (matters && !team) unsure(text);
@@ -95,8 +126,14 @@ export function extractSide(box: FoxBoxScore, side: string, pbp: FoxPlays | null
       }
       if (team === "mine" && pat) kicks.push({ kicker: kick[1], stat: /^good$/i.test(pat[2]) ? "pat_made" : "pat_missed" });
       if (team === "opp" && isBlocked) blocked++;
-      // The defense ran a blocked PAT back: 2 points for the team, no fantasy stat for it.
-      if (team === "opp" && pat && isBlocked && scored) other += 2;
+      // The defense recovered a blocked PAT for a point: no fantasy stat for it.
+      if (team === "opp" && pat && isBlocked && scored) other += 1;
+    }
+
+    // Runbacks. A touchdown on a play that starts with a kick belongs to the receiving team.
+    if (/\bTOUCHDOWN\b/.test(text) && !pat) {
+      const kicker = kick?.[1] ?? text.match(/^(\S+(?: (?:Jr|Sr|II|III|IV)\.?)?) kicks \d/)?.[1];
+      if (kicker && (punt ? whose(kicker, "Punting") : kickerSide(kicker)) === "opp") returnTds++;
     }
 
     const tr = text.match(/(TWO|THREE)-POINT CONVERSION ATTEMPT\. (.+)$/);
@@ -154,12 +191,15 @@ export function extractSide(box: FoxBoxScore, side: string, pbp: FoxPlays | null
   ex.dst.safeties = safeties;
   ex.dst.blocked_kicks = blocked;
 
-  // Do the plays add up to the final score? A gap usually means a return touchdown the box score hides.
+  // Do the plays add up to the final score? A gap means something above is missing.
   const score = box.teams.find((t) => t.nickname === side)?.score ?? null;
   const all = (f: string) => Object.values(ex.players).reduce((s, l) => s + (l[f] ?? 0), 0);
-  const total =
+  const points = () =>
     6 * (all("rush_td") + all("rec_td") + (ex.dst.def_td ?? 0)) + all("pat_made") + conv + other + 2 * safeties +
     3 * (all("fg_0_39") + all("fg_40_49") + all("fg_50_59")) + 4 * all("fg_60_plus");
+  // The box score's defensive touchdowns leave out runbacks: add them when that makes the score add up.
+  if (returnTds && score !== null && points() + 6 * returnTds === score) ex.dst.def_td = (ex.dst.def_td ?? 0) + returnTds;
+  const total = points();
   if (pbp.overtime) extra.push("This game went to overtime: add any shootout conversions as 2-pt conversions by hand.");
   else if (settled && score !== null && total !== score)
     extra.push(`These stats add up to ${total} points, but the final score says ${score}. Check for a return touchdown or a missed score.`);

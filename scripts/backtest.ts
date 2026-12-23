@@ -89,13 +89,13 @@ for (const [k, a] of table)
 // ---- variants ----
 const STARTERS: Record<string, number> = { QB: 8, RB: 16, WR: 24, K: 8, DST: 8 };
 const variants: Record<string, Tune> = {
-  current: {}, "k x0.5": { k: 0.5 }, "k x0.25": { k: 0.25 }, regulars: { regulars: true },
-  "usage0": { usage: 0 }, "usage0.5": { usage: 0.5 }, "usage1": { usage: 1 }, "usage2": { usage: 2 },
-  "usage0.5 k1.5": { usage: 0.5, k: 1.5 }, "usage0.5 k2": { usage: 0.5, k: 2 }, "usage1 k0.5": { usage: 1, k: 0.5 }, "usage0.5 k0.5": { usage: 0.5, k: 0.5 },
+  current: {}, regulars: { regulars: 1 }, "half regulars": { regulars: 0.5 }, "regulars k1.5": { regulars: 1, k: 1.5 },
+  "usage2 noQB": { usage: 2, noQB: true }, "usage4 noQB": { usage: 4, noQB: true }, "usage4 noQB half": { usage: 4, noQB: true, regulars: 0.5 },
+  "k0.75 half": { k: 0.75, regulars: 0.5 },
 };
 console.log("variant | group | n | miss | bias (actual - projected) | PPG bias");
 for (const [name, tune] of Object.entries(variants)) {
-  const acc = new Map<string, { n: number; miss: number; bias: number; pb: number }>();
+  const acc = new Map<string, { n: number; miss: number; bias: number; pb: number; sq: number }>();
   for (let week = 2; week <= 10; week++) {
     const proj = projectWeek({ players, games, points, week, tune });
     const before = new Map<number, number[]>();
@@ -110,12 +110,12 @@ for (const [name, tune] of Object.entries(variants)) {
       const m = pr.mean / pr.pActive;
       const pos = posOf.get(x.player_id)!;
       const st = starters.has(x.player_id);
-      const groups = ["all", ...(st ? ["starters", `starters ${pos}`, week <= 4 ? "starters wk2-4" : "starters wk5-10"] : ["bench"])];
+      const groups = ["all", ...(st ? ["starters", `starters ${pos}`, week <= 4 ? "starters wk2-4" : "starters wk5-10"] : ["bench"]), m >= 12 ? "proj 12+" : m >= 8 ? "proj 8-12" : m >= 5 ? "proj 5-8" : "proj <5"];
       for (const g of groups) {
-        const a = acc.get(g) ?? { n: 0, miss: 0, bias: 0, pb: 0 };
-        acc.set(g, { n: a.n + 1, miss: a.miss + Math.abs(m - x.points), bias: a.bias + x.points - m, pb: a.pb + x.points - ppg(x.player_id) });
+        const a = acc.get(g) ?? { n: 0, miss: 0, bias: 0, pb: 0, sq: 0 };
+        acc.set(g, { n: a.n + 1, miss: a.miss + Math.abs(m - x.points), bias: a.bias + x.points - m, pb: a.pb + x.points - ppg(x.player_id), sq: a.sq + (m - x.points) ** 2 });
       }
     }
   }
-  for (const [g, a] of [...acc].sort()) console.log(`V | ${name} | ${g} | ${a.n} | ${(a.miss / a.n).toFixed(3)} | ${(a.bias / a.n).toFixed(2)} | ${(a.pb / a.n).toFixed(2)}`);
+  for (const [g, a] of [...acc].sort()) console.log(`V | ${name} | ${g} | ${a.n} | ${(a.miss / a.n).toFixed(3)} | ${(a.bias / a.n).toFixed(2)} | ${(a.pb / a.n).toFixed(2)} | rmse ${Math.sqrt(a.sq / a.n).toFixed(3)}`);
 }

@@ -24,7 +24,7 @@ export type ModelPlayer = { id: number; position: Pos; uflTeamId: number | null 
 export type ModelGame = { week: number; home: number; away: number };
 /** `usage` = his passes, carries and targets that week (missing = unknown). */
 export type WeekPoints = { week: number; player_id: number; points: number; usage?: { pass_att: number; rush_att: number; targets: number } };
-export type Tune = { k?: number; usage?: number; regulars?: boolean };
+export type Tune = { k?: number; usage?: number; regulars?: number; noQB?: boolean };
 /** Sportsbook line for one game: home spread (negative = home favored) and total. */
 export type GameLine = { week: number; home: number; away: number; spread: number; total: number };
 /** Game-day weather multipliers per position (see weather.ts) and a short conditions label. */
@@ -139,7 +139,7 @@ export function projectWeek(input: {
       .map(([, g]) => g.reduce((s, x) => s + x.points, 0) / g.length);
     const m = xs.reduce((s, x) => s + x, 0) / xs.length;
     const sd = Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, xs.length - 1));
-    base[pos] = { mean: input.tune?.regulars ? m : avgs.reduce((s, x) => s + x, 0) / avgs.length, sd: Math.max(sd, 2), backup: quantile(avgs, 0.25) };
+    base[pos] = { mean: (input.tune?.regulars ?? 0) * m + (1 - (input.tune?.regulars ?? 0)) * (avgs.reduce((s, x) => s + x, 0) / avgs.length), sd: Math.max(sd, 2), backup: quantile(avgs, 0.25) };
   }
 
   // ---- Matchup (defense vs position): points a position scores against each team ----
@@ -247,7 +247,7 @@ export function projectWeek(input: {
       const k = K_MEAN[pos] * (input.tune?.k ?? 1);
       let prior = b.mean;
       const u = input.tune?.usage;
-      if (u !== undefined && scale[pos]) {
+      if (u !== undefined && scale[pos] && !(input.tune?.noQB && pos === "QB")) {
         const x = hist.reduce((s, h) => s + RECENCY ** (asOf - h.week - 1) * h.opp, 0) / wSum * scale[pos];
         prior = (wSum * x + u * b.mean) / (wSum + u);
       }
