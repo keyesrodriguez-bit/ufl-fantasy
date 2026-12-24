@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { LineupRow } from "@/lib/scoreboard";
-import { shortKickoff } from "@/lib/scoreboard";
+import { kickoffLabel } from "@/lib/roster-stats";
 import { LockIcon, PosBadge, fmt } from "@/components/ui";
 
 const SLOT_LABEL: Record<string, string> = { QB: "QB", RB: "RB", WR1: "WR", WR2: "WR", TE: "TE", FLEX: "FLEX", K: "K", DST: "DST" };
@@ -8,15 +8,35 @@ const SLOT_LABEL: Record<string, string> = { QB: "QB", RB: "RB", WR1: "WR", WR2:
 /** Nothing to show yet: not played, or played with no box score in. */
 const noPoints = (r: LineupRow) => r.status === "upcoming" || r.status === "awaiting";
 
-function sub(r: LineupRow) {
-  if (!r.player) return "No player set";
-  const team = r.player.ufl_team?.abbrev ?? "FA";
-  const flexPos = r.slot === "FLEX" ? ` · ${r.player.position}` : "";
-  if (r.status === "final") return `${team}${flexPos} · Final`;
-  if (r.status === "upcoming" && r.kickoff) return `${team}${flexPos} · ${shortKickoff(r.kickoff)}`;
-  if (r.status === "awaiting") return `${team}${flexPos} · Awaiting`;
-  if (r.status === "played") return `${team}${flexPos}`; // lock icon shown beside it
-  return `${team}${flexPos}`;
+/** "ORL @ LOU · Sat 1 PM". On phones everything after the matchup drops to its own line, so nothing is cut off. */
+function Sub({ r }: { r: LineupRow }) {
+  if (!r.player) return <>No player set</>;
+  const when =
+    r.status === "final"
+      ? "Final"
+      : r.status === "awaiting"
+        ? "Awaiting"
+        : r.status === "played"
+          ? "Played"
+          : r.status === "upcoming" && r.kickoff
+            ? kickoffLabel(r.kickoff)
+            : null;
+  const locked = r.status === "played" || r.status === "awaiting";
+  const more = [r.slot === "FLEX" ? r.player.position : null, when].filter(Boolean).join(" · ");
+  return (
+    <>
+      <span className="whitespace-nowrap">{`${r.player.ufl_team?.abbrev ?? "FA"}${r.opp ? ` ${r.opp}` : ""}`}</span>
+      {more && (
+        <>
+          <span className="hidden sm:inline"> · </span>
+          <span className="block whitespace-nowrap sm:inline">
+            {locked && <LockIcon className="mr-1 inline-block size-[11px] align-[-1px]" />}
+            {more}
+          </span>
+        </>
+      )}
+    </>
+  );
 }
 
 /**
@@ -44,6 +64,21 @@ function Points({ r, win, proj, end = false }: { r: LineupRow; win: boolean; pro
   );
 }
 
+/** `proj` is live: points in + projections for starters with no box score yet. */
+type SideTotal = { points: number; proj?: number };
+
+function TotalRow({ label, left, right, muted = false }: { label: string; left: number; right: number; muted?: boolean }) {
+  const num = (n: number, other: number) =>
+    `numeral leading-none ${muted ? "text-lg text-muted" : `text-[22px] ${n > other ? "text-brand" : "text-ink"}`}`;
+  return (
+    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+      <dd className={num(left, right)}>{fmt(left)}</dd>
+      <dt className="font-display text-[13px] font-bold uppercase tracking-[0.08em] text-muted">{label}</dt>
+      <dd className={`text-right ${num(right, left)}`}>{fmt(right)}</dd>
+    </div>
+  );
+}
+
 /** Slot-by-slot comparison of two lineups. Left is the viewer's team when they're in it. */
 export function HeadToHead({
   left,
@@ -52,6 +87,7 @@ export function HeadToHead({
   rightLabel = "Lineup",
   leagueId,
   proj = {},
+  totals,
 }: {
   left: LineupRow[];
   right: LineupRow[];
@@ -61,6 +97,8 @@ export function HeadToHead({
   leagueId?: string;
   /** Projected points by player id (open weeks only). */
   proj?: Record<number, { mean: number }>;
+  /** Footer rows. Pass the score bug's own numbers so the two can't disagree. */
+  totals?: { left: SideTotal; right: SideTotal };
 }) {
   const name = (r: LineupRow) =>
     r.player && leagueId ? (
@@ -91,9 +129,8 @@ export function HeadToHead({
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className={`truncate text-[13px] font-semibold ${l.player ? "" : "text-muted"}`}>{name(l)}</div>
-                  <div className="flex items-center gap-1 text-[11px] leading-snug text-muted">
-                    {(l.status === "played" || l.status === "awaiting") && <LockIcon className="shrink-0" />}
-                    <span className="min-w-0">{sub(l)}</span>
+                  <div className="text-[11px] leading-snug text-muted">
+                    <Sub r={l} />
                   </div>
                 </div>
                 <Points r={l} win={bothIn && l.points > r.points} proj={l.player ? proj[l.player.id]?.mean : undefined} end />
@@ -105,9 +142,8 @@ export function HeadToHead({
                 <Points r={r} win={bothIn && r.points > l.points} proj={r.player ? proj[r.player.id]?.mean : undefined} />
                 <div className="min-w-0 text-right">
                   <div className={`truncate text-[13px] font-semibold ${r.player ? "" : "text-muted"}`}>{name(r)}</div>
-                  <div className="flex items-center justify-end gap-1 text-[11px] leading-snug text-muted">
-                    {(r.status === "played" || r.status === "awaiting") && <LockIcon className="shrink-0" />}
-                    <span className="min-w-0">{sub(r)}</span>
+                  <div className="text-[11px] leading-snug text-muted">
+                    <Sub r={r} />
                   </div>
                 </div>
               </div>
@@ -115,6 +151,14 @@ export function HeadToHead({
           );
         })}
       </ul>
+      {totals && (
+        <dl className="space-y-1.5 border-t border-line bg-ground px-3.5 py-3 sm:px-4">
+          <TotalRow label="Starter total" left={totals.left.points} right={totals.right.points} />
+          {totals.left.proj !== undefined && totals.right.proj !== undefined && (
+            <TotalRow label="Starter proj" left={totals.left.proj} right={totals.right.proj} muted />
+          )}
+        </dl>
+      )}
     </div>
   );
 }

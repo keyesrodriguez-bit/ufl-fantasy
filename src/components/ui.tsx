@@ -118,6 +118,39 @@ export function LockIcon({ className = "" }: { className?: string }) {
 /** Fantasy points: always 2 decimals so close games never look tied. */
 export const fmt = (n: number, digits = 2) => n.toFixed(digits);
 
+const chanceWord = (pct: number) => (pct > 50 ? "favorite" : pct < 50 ? "underdog" : "");
+// Deep color at the outside edge, bright where the two sides meet.
+const chanceFill = (pct: number) =>
+  pct > 50 ? "from-fav-1 via-fav-2 to-fav-3" : pct < 50 ? "from-dog-1 via-dog-2 to-dog-3" : "from-even-1 to-even-2";
+
+/** Win chance: the split sits at the left team's %. Green = favorite, red = underdog, gold = 50/50. */
+export function WinBar({ left, right, pct }: { left: string; right: string; pct: number }) {
+  const other = 100 - pct;
+  const side = (p: number) => (
+    <span className={p >= 50 ? "text-white" : "text-ink-muted"}>
+      {p}% {chanceWord(p)}
+    </span>
+  );
+  return (
+    <div className="px-3.5 pb-3">
+      <div className="sr-only">{`Win chance: ${left} ${pct}%, ${right} ${other}%`}</div>
+      <div aria-hidden="true">
+        <div className="mb-1.5 flex justify-between gap-2 font-display text-[13px] font-bold uppercase tracking-[0.06em]">
+          {side(pct)}
+          <span className="text-ink-muted">Win chance</span>
+          {side(other)}
+        </div>
+        <div className="flex h-3.5 overflow-hidden rounded-full">
+          {pct > 0 && <div className={`bg-linear-to-r ${chanceFill(pct)}`} style={{ width: `${pct}%` }} />}
+          {other > 0 && (
+            <div className={`bg-linear-to-l ${chanceFill(other)} ${pct > 0 ? "border-l-2 border-ink" : ""}`} style={{ width: `${other}%` }} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The navy "score bug": two score tiles under a LIVE/FINAL tag, like a TV score package.
  * Left side is always the viewer's team when they're in the matchup.
@@ -137,7 +170,7 @@ export function ScoreBug({
   right: { name: string; sub?: string; points: number; highlight?: boolean; proj?: number };
   stats?: { label: string; value: ReactNode; accent?: boolean }[];
   compact?: boolean;
-  /** Left team's chance to win (0–100); draws the Sleeper-style win bar. */
+  /** Left team's chance to win (0–100); draws the win bar. */
   winPct?: number;
 }) {
   const leftLeads = left.points > right.points;
@@ -180,18 +213,7 @@ export function ScoreBug({
         {tile(left, leftLeads, rightLeads, false)}
         {tile(right, rightLeads, leftLeads, true)}
       </div>
-      {winPct !== undefined && (
-        <div className="px-3.5 pb-3" aria-label={`Win chance: ${left.name} ${winPct}%, ${right.name} ${100 - winPct}%`}>
-          <div className="mb-1 flex justify-between font-display text-xs font-bold uppercase tracking-[0.08em]">
-            <span className={winPct >= 50 ? "text-white" : "text-ink-muted"}>{winPct}%</span>
-            <span className="text-ink-muted">Win chance</span>
-            <span className={winPct <= 50 ? "text-white" : "text-ink-muted"}>{100 - winPct}%</span>
-          </div>
-          <div className="flex h-1.5 overflow-hidden rounded-full bg-[#5b6b85]">
-            <div className="bg-win" style={{ width: `${winPct}%` }} />
-          </div>
-        </div>
-      )}
+      {winPct !== undefined && <WinBar left={left.name} right={right.name} pct={winPct} />}
       {stats && stats.length > 0 && (
         <dl className="grid border-t border-ink-line" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
           {stats.map((s, i) => (

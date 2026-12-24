@@ -109,23 +109,28 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
     return { id: String(m.id), label: `${teamName(o.leftId)} v ${teamName(o.rightId)}`, mine: isMine(m) };
   });
 
+  /** Live projections and win chance for one game; undefined when there's nothing to project. */
+  const outlook = (leftId: string, rightId: string) => {
+    const lp = project(board.lineup(leftId));
+    const rp = project(board.lineup(rightId));
+    if (board.isFinal || !(lp.known || rp.known) || board.ticker.length === 0) return undefined;
+    return { left: lp.projected, right: rp.projected, winPct: winProbability(lp, rp) };
+  };
+
   const scoreBug = (m: (typeof sorted)[number], compact: boolean) => {
     const mine = isMine(m);
     const o = orient(m, myTeam?.id);
     const lead = o.leftPts - o.rightPts;
     const next = board.nextKickoff([o.leftId, o.rightId]);
-    const lp = project(board.lineup(o.leftId));
-    const rp = project(board.lineup(o.rightId));
-    const showProj = !board.isFinal && (lp.known || rp.known) && board.ticker.length > 0;
-    const winPct = showProj ? winProbability(lp, rp) : undefined;
+    const out = outlook(o.leftId, o.rightId);
     return (
       <ScoreBug
         status={status}
         label={`Week ${week} · ${stageLabel(m.is_playoff)}`}
         compact={compact}
-        left={{ name: teamName(o.leftId), sub: `${mine ? "You · " : ""}${record.get(o.leftId) ?? ""}`, points: o.leftPts, highlight: mine && lead > 0, proj: showProj ? lp.projected : undefined }}
-        right={{ name: teamName(o.rightId), sub: record.get(o.rightId) ?? "", points: o.rightPts, proj: showProj ? rp.projected : undefined }}
-        winPct={winPct}
+        left={{ name: teamName(o.leftId), sub: `${mine ? "You · " : ""}${record.get(o.leftId) ?? ""}`, points: o.leftPts, highlight: mine && lead > 0, proj: out?.left }}
+        right={{ name: teamName(o.rightId), sub: record.get(o.rightId) ?? "", points: o.rightPts, proj: out?.right }}
+        winPct={out?.winPct}
         stats={
           board.isFinal
             ? [
@@ -175,6 +180,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
       {focus && (() => {
         const mine = isMine(focus);
         const o = orient(focus, myTeam?.id);
+        const out = outlook(o.leftId, o.rightId);
         return (
           <MatchupSwitcher chips={chips} activeId={String(focus.id)} hrefFor={hrefFor}>
             <section aria-label={`${teamName(o.leftId)} vs ${teamName(o.rightId)}`} className="space-y-3">
@@ -187,6 +193,7 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
                 rightLabel={mine ? "Theirs" : teamName(o.rightId)}
                 leagueId={id}
                 proj={model}
+                totals={{ left: { points: o.leftPts, proj: out?.left }, right: { points: o.rightPts, proj: out?.right } }}
               />
             </section>
           </MatchupSwitcher>

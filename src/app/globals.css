@@ -23,6 +23,15 @@
   --color-live: #d41f2c; /* LIVE tag background (white text 5.2:1) */
   --color-live-ink: #c8162b; /* "Live" text on light backgrounds */
   --color-win: #ff5a63; /* lead accent / your bar on navy */
+  /* Win-chance bar on navy: outside edge → split. fav = favorite, dog = underdog, even = 50/50. */
+  --color-fav-1: #12804a;
+  --color-fav-2: #2fc46f;
+  --color-fav-3: #a4e34d;
+  --color-dog-1: #d41f2c;
+  --color-dog-2: #ff6b35;
+  --color-dog-3: #ffb02e;
+  --color-even-1: #d99a1c;
+  --color-even-2: #ffd166;
   --color-ink-muted: #b8c3d6; /* labels on navy */
   --color-ink-dim: #9aaacb; /* inactive tabs on navy */
   --color-ink-line: #1e3357; /* dividers on navy */

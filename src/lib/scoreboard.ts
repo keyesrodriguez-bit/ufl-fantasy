@@ -4,7 +4,7 @@ import { GAME_MS, weekPhase } from "@/lib/week-phase";
 import { PLAYER_SELECT, SLOTS, type League, type Player, type Slot } from "@/lib/league";
 
 export type BoardPlayer = Player & { ufl_team_id: number | null };
-export type LineupRow = { slot: Slot; player?: BoardPlayer; points: number; status: "final" | "played" | "awaiting" | "upcoming" | "none"; kickoff?: string };
+export type LineupRow = { slot: Slot; player?: BoardPlayer; points: number; status: "final" | "played" | "awaiting" | "upcoming" | "none"; kickoff?: string; /** His UFL team's opponent this week, e.g. "@ LOU" or "vs CLB". */ opp?: string };
 export type BoardMatchup = {
   id: number;
   home_team_id: string;
@@ -75,9 +75,12 @@ export async function getWeekBoard(league: League, week: number) {
   const hasStats = new Set((statRows ?? []).map((r) => r.player_id));
   const doneTeams = new Set((games ?? []).filter((g) => g.is_final).flatMap((g) => [g.home_team_id, g.away_team_id]));
   const kickoffByUflTeam = new Map<number, string>();
+  const oppByUflTeam = new Map<number, string>();
   for (const g of games ?? []) {
     kickoffByUflTeam.set(g.home_team_id, g.kickoff_at);
     kickoffByUflTeam.set(g.away_team_id, g.kickoff_at);
+    if (g.away) oppByUflTeam.set(g.home_team_id, `vs ${g.away.abbrev}`);
+    if (g.home) oppByUflTeam.set(g.away_team_id, `@ ${g.home.abbrev}`);
   }
 
   const lineup = (teamId: string): LineupRow[] =>
@@ -96,7 +99,7 @@ export async function getWeekBoard(league: League, week: number) {
                 ? "played"
                 : "awaiting"
               : "none";
-      return { slot, player, points: r ? Number(r.points) : 0, status, kickoff };
+      return { slot, player, points: r ? Number(r.points) : 0, status, kickoff, opp: kickoff ? oppByUflTeam.get(player!.ufl_team_id!) : undefined };
     });
 
   const liveTotal = (teamId: string) =>
