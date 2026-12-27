@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Player, Position } from "@/lib/league";
 import { H2, LockIcon, PosBadge, StatusPill, btn, btnGhost, fmt } from "@/components/ui";
-import { dropPlayer, saveLineup } from "../../../actions";
+import { dropPlayer, saveLineup, setAutoSub } from "../../../actions";
 import { issueSummary, lineupIssues, suggestLineup } from "@/lib/lineup-help";
+import { AUTO_SUB_LABEL, autoSubOptions, brokenPairs, type AutoSub, type AutoSubRules } from "@/lib/auto-subs";
+import { SwapSheet } from "./swap-sheet";
 import { kickoffLabel } from "@/lib/roster-stats";
 import { RosterCells, RosterHead, RosterLine, ScoreOrProj, type RosterCols, type RosterStat } from "./roster-cells";
 
@@ -29,7 +31,7 @@ const LockMark = () => (
 
 /**
  * Lineup editor: one row per slot. Tap a starter to see who can go there (bench players
- * and other starters who fit), pick one to swap. Same saveLineup / dropPlayer actions
+ * and other starters who fit) in a sheet, pick one to swap or set an auto-sub. Same saveLineup / dropPlayer actions
  * and the same swap rules as before.
  */
 export function LineupEditor({
@@ -50,6 +52,8 @@ export function LineupEditor({
   proj = {},
   matchups = {},
   lastPoints = {},
+  pairs = [],
+  subRules = { max: 0, laterOnly: false },
 }: {
   leagueId: string;
   teamId: string;
@@ -75,6 +79,9 @@ export function LineupEditor({
   matchups?: Record<number, { opp: string; weather: string | null; rank: { rank: number; teams: number } | null }>;
   /** Points in the week before this one. */
   lastPoints?: Record<number, number>;
+  /** This week's auto-subs (saved). */
+  pairs?: AutoSub[];
+  subRules?: AutoSubRules;
 }) {
   const router = useRouter();
   const [slots, setSlots] = useState<Record<Slot, number | null>>(
@@ -82,6 +89,7 @@ export function LineupEditor({
   );
   const [open, setOpen] = useState<Slot | null>(null);
   const [msg, setMsg] = useState<{ error?: string; ok?: string } | null>(null);
+  const [subError, setSubError] = useState<string>();
   const [pending, startTransition] = useTransition();
 
   const byId = new Map(players.map((p) => [p.id, p]));
@@ -115,6 +123,21 @@ export function LineupEditor({
       setMsg(res ?? { ok: "Lineup saved." });
       router.refresh();
     });
+  }
+
+  function pairUp(starterId: number, subId: number | null) {
+    setSubError(undefined);
+    startTransition(async () => {
+      const res = await setAutoSub(leagueId, teamId, week, starterId, subId);
+      if (res?.error) return setSubError(res.error);
+      setOpen(null);
+      setMsg(res);
+      router.refresh();
+    });
+  }
+  function openSlot(slot: Slot | null) {
+    setSubError(undefined);
+    setOpen(slot);
   }
 
   function reset() {
@@ -161,6 +184,7 @@ export function LineupEditor({
   };
   // Points already scored plus projections for everyone still to come, for the lineup on screen.
   const projTotal = Object.values(slots).reduce<number>((sum, id) => (id === null ? sum : sum + (pts(id) ?? proj[id]?.mean ?? 0)), 0);
+  const removed = dirty ? brokenPairs(slots, players, pairs) : [];
   const nameLine = (p: Player) =>
     posRanks[p.id] ? <span className="ml-1.5 text-xs font-normal text-muted">{posRanks[p.id]}</span> : null;
 
@@ -218,10 +242,7 @@ export function LineupEditor({
             const current = slots[slot] !== null ? byId.get(slots[slot]!) : null;
             const slotLocked = current ? locked.has(current.id) : false;
             const editable = canEdit && !slotLocked;
-            const isOpen = open === slot;
-            const options = players.filter(
-              (p) => p.id !== slots[slot] && accepts(slot, p.position) && !locked.has(p.id),
-            );
+            const pair = current ? pairs.find((a) => a.starterId === current.id) : undefined;
             const m = current ? meta(current) : null;
             const rowInner = (
               <>
@@ -244,6 +265,12 @@ export function LineupEditor({
                     </span>
                   )}
                   {current && <RosterLine s={stat(current.id)} cols={cols} />}
+                  {pair && (
+                    <span className="block truncate text-xs font-medium text-ink">
+                      Auto-sub: {byId.get(pair.subId)?.full_name ?? "former player"}
+                      {AUTO_SUB_LABEL[pair.state] && <span className="font-normal text-muted"> · {AUTO_SUB_LABEL[pair.state]}</span>}
+                    </span>
+                  )}
                 </span>
                 {current && (
                   <>
@@ -254,7 +281,7 @@ export function LineupEditor({
                 {canEdit && (
                   <span className={`${editable ? "flex" : "hidden md:flex"} shrink-0 justify-end md:w-11`}>
                     {editable && (
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className={`text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden="true">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-muted" aria-hidden="true">
                         <path d="M6 9l6 6 6-6" />
                       </svg>
                     )}
@@ -267,56 +294,15 @@ export function LineupEditor({
                 {editable ? (
                   <button
                     type="button"
-                    onClick={() => setOpen(isOpen ? null : slot)}
-                    aria-expanded={isOpen}
+                    onClick={() => openSlot(slot)}
+                    aria-haspopup="dialog"
                     aria-label={`${SLOT_LABEL[slot]} slot: ${current?.full_name ?? "empty"}. Change`}
-                    className={`flex min-h-14 w-full items-center gap-2 px-4 md:gap-3 py-2 sm:px-5 ${isOpen ? "bg-brand-soft" : "hover:bg-ground"}`}
+                    className={`flex min-h-14 w-full items-center gap-2 px-4 md:gap-3 py-2 sm:px-5 hover:bg-ground`}
                   >
                     {rowInner}
                   </button>
                 ) : (
                   <div className="flex min-h-14 w-full items-center gap-2 px-4 md:gap-3 py-2 sm:px-5">{rowInner}</div>
-                )}
-                {isOpen && (
-                  <div className="border-t border-line-soft bg-ground px-4 py-2 sm:px-5">
-                    <div className="mb-1 text-xs font-medium text-muted">Move into {SLOT_LABEL[slot]}</div>
-                    <ul className="space-y-1">
-                      {options.map((p) => {
-                        const startingAt = SLOTS.find((s) => slots[s] === p.id);
-                        const pm = meta(p);
-                        return (
-                          <li key={p.id}>
-                            <button
-                              type="button"
-                              onClick={() => choose(slot, p.id)}
-                              className="flex min-h-12 w-full items-center gap-3 rounded-md border border-line bg-surface px-3 py-1.5 text-left hover:border-brand/50"
-                            >
-                              <PosBadge pos={p.position} />
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-semibold">
-                                  {p.full_name}
-                                  {nameLine(p)}
-                                </span>
-                                <span className="block truncate text-xs text-muted">
-                                  {pm.text}
-                                  {startingAt ? ` · starting at ${SLOT_LABEL[startingAt]} (swap)` : " · bench"}
-                                </span>
-                              </span>
-                              <ScoreOrProj s={stat(p.id)} />
-                            </button>
-                          </li>
-                        );
-                      })}
-                      {options.length === 0 && <li className="py-1 text-sm text-muted">Nobody else on your roster fits this slot right now.</li>}
-                      {current && (
-                        <li>
-                          <button type="button" onClick={() => choose(slot, null)} className="min-h-10 w-full rounded-md px-3 text-left text-sm font-medium text-muted hover:bg-surface">
-                            Leave {SLOT_LABEL[slot]} empty (scores 0)
-                          </button>
-                        </li>
-                      )}
-                    </ul>
-                  </div>
                 )}
               </li>
             );
@@ -344,6 +330,40 @@ export function LineupEditor({
         )}
       </section>
 
+      {open && canEdit && (() => {
+        const slot = open;
+        const current = slots[slot] !== null ? (byId.get(slots[slot]!) ?? null) : null;
+        const fits = players.filter((p) => p.id !== current?.id && accepts(slot, p.position) && !locked.has(p.id));
+        const at = (id: number) => SLOTS.find((s) => slots[s] === id);
+        return (
+          <SwapSheet
+            key={slot}
+            slotLabel={SLOT_LABEL[slot]}
+            current={current}
+            starters={fits.flatMap((p) => (at(p.id) ? [{ slot: SLOT_LABEL[at(p.id)!], player: p }] : []))}
+            bench={fits.filter((p) => !at(p.id))}
+            onSwap={(id) => choose(slot, id)}
+            onClose={() => openSlot(null)}
+            meta={(p) => meta(p).text}
+            score={(p) => <ScoreOrProj s={stat(p.id)} />}
+            autoSub={
+              current && subRules.max > 0
+                ? {
+                    rules: subRules,
+                    used: pairs.length,
+                    pair: pairs.find((a) => a.starterId === current.id),
+                    options: autoSubOptions(slot, slots, players, pairs, kickoffs, (id) => locked.has(id), subRules.laterOnly),
+                    blocked: dirty ? "Save your lineup first" : null,
+                    pending,
+                    error: subError,
+                    onSet: (subId) => pairUp(current.id, subId),
+                  }
+                : undefined
+            }
+          />
+        );
+      })()}
+
       {/* Save bar: sticks above the phone tab bar while there are unsaved changes. */}
       {canEdit && (dirty || msg) && (
         <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center gap-3 rounded-card border border-line bg-surface p-3 shadow-lg sm:bottom-4">
@@ -355,6 +375,11 @@ export function LineupEditor({
               <button onClick={reset} disabled={pending} className={btnGhost}>
                 Undo changes
               </button>
+              {removed.length > 0 && (
+                <p className="text-sm text-warn">
+                  Saving removes the auto-sub for {removed.map((a) => byId.get(a.starterId)?.full_name ?? "a starter").join(", ")}.
+                </p>
+              )}
             </>
           )}
           {msg?.error && (

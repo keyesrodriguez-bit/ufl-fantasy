@@ -14,11 +14,12 @@ import { getActivity } from "@/lib/activity-server";
 import { ActivityFeed } from "@/components/activity-feed";
 import { CLOCK_CHOICES } from "@/lib/draft-clock";
 import { ActionForm } from "@/components/action-form";
+import { autoSubRules } from "@/lib/auto-subs";
 import { LeagueTabs } from "@/components/league-tabs";
 import { PendingMovesLink } from "@/components/pending-moves-link";
 import { getMoveCounts } from "@/lib/moves-server";
 import { Card, H1, H2, Loading, Page, StatusPill, btn, btnDanger, btnGhost, fmt, input, label } from "@/components/ui";
-import { addUnclaimedTeam, removeTeam, renameTeam, startDraft } from "../actions";
+import { addUnclaimedTeam, removeTeam, renameTeam, setAutoSubRules, startDraft } from "../actions";
 
 export default function LeaguePage(props: PageProps<"/leagues/[id]">) {
   return (
@@ -563,6 +564,21 @@ async function LeagueContent({ params }: { params: PageProps<"/leagues/[id]">["p
                   </Link>
                 ))}
               </div>
+              <ActionForm action={setAutoSubRules} submitLabel="Save" buttonClassName={btnGhost} className="mt-4 flex flex-wrap items-center gap-3">
+                <input type="hidden" name="league_id" value={league.id} />
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  Auto-subs per team per week
+                  <select key={autoSubRules(league.settings).max} name="max" defaultValue={autoSubRules(league.settings).max} className={`${input} w-20`}>
+                    {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                      <option key={n} value={n}>{n === 0 ? "Off" : n}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex min-h-11 items-center gap-2 text-sm">
+                  <input key={String(autoSubRules(league.settings).laterOnly)} type="checkbox" name="later_only" defaultChecked={autoSubRules(league.settings).laterOnly} className="size-4" />
+                  The sub can&apos;t play before the starter
+                </label>
+              </ActionForm>
             </div>
           )}
           {myTeam && (

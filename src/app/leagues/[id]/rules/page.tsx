@@ -1,3 +1,4 @@
+import { autoSubRules } from "@/lib/auto-subs";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -74,6 +75,7 @@ async function RulesContent({ params }: { params: Props["params"] }) {
   const tables = scoringTables((sc?.scoring ?? {}) as Scoring);
 
   const s = league.settings;
+  const subs = autoSubRules(s);
   const reg = s.regular_season_weeks ?? 8;
   const weeks = s.weeks ?? 10;
   const po = playoffFormat(teams.length >= 4 ? teams.length : league.max_teams, reg, weeks);
@@ -143,6 +145,19 @@ async function RulesContent({ params }: { params: Props["params"] }) {
             <>Each player locks at his own game&apos;s kickoff. Until then you can swap him in or out.</>,
             <>Saving a lineup applies to that week and every week after it, so set it once and it sticks.</>,
             <>Once a week is final, its lineup is history and can&apos;t change.</>,
+            ...(subs.max > 0
+              ? [
+                  <>
+                    <span className="font-semibold">Auto-subs:</span> tap a starter and pick a bench player to back him up, up to {subs.max} per
+                    week. If the starter has no stats when the week is finalized, the sub takes his spot, even if the sub&apos;s score is
+                    negative. A player who dressed but recorded nothing counts as not playing.
+                  </>,
+                  <>
+                    Both players in an auto-sub lock when the first of their games starts, and everyone in the league can see it.
+                    {subs.laterOnly ? " The sub can't play before the starter." : ""}
+                  </>,
+                ]
+              : []),
           ]}
         />
       </Card>

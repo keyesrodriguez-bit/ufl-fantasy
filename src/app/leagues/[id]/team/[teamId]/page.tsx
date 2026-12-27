@@ -18,6 +18,8 @@ import { getSeasonPoints } from "@/lib/scoreboard";
 import { rankPlayers } from "@/lib/rankings";
 import { rosterAt, type Tx } from "@/lib/coach";
 import { getProjections } from "@/lib/model-server";
+import { autoSubRules } from "@/lib/auto-subs";
+import { getAutoSubs } from "@/lib/auto-subs-server";
 import { shortConditions } from "@/lib/roster-stats";
 
 type Props = PageProps<"/leagues/[id]/team/[teamId]">;
@@ -109,8 +111,13 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
   }
   const order: Record<string, number> = { QB: 0, RB: 1, WR: 2, TE: 3, K: 4, DST: 5 };
   players.sort((a, b) => order[a.position] - order[b.position] || a.full_name.localeCompare(b.full_name));
+  const pairs = (await getAutoSubs(id, week))[teamId] ?? [];
+  // Once either half of an auto-sub kicks off, both are locked.
+  const pairLocked = new Set(
+    pairs.filter((a) => players.some((p) => (p.id === a.starterId || p.id === a.subId) && p.ufl_team_id && lockedUflTeams.has(p.ufl_team_id))).flatMap((a) => [a.starterId, a.subId]),
+  );
   const lockedIds = players
-    .filter((p) => (p.ufl_team_id && lockedUflTeams.has(p.ufl_team_id)) || formerIds.includes(p.id))
+    .filter((p) => pairLocked.has(p.id) || (p.ufl_team_id && lockedUflTeams.has(p.ufl_team_id)) || formerIds.includes(p.id))
     .map((p) => p.id);
   const slots = Object.fromEntries((lineup ?? []).map((l) => [l.slot, l.player_id as number]));
   // Kickoff time for each rostered player's real game this week (none = no game).
@@ -317,6 +324,8 @@ async function TeamContent({ params, searchParams }: Pick<Props, "params" | "sea
           proj={proj}
           matchups={matchups}
           lastPoints={lastPoints}
+          pairs={pairs}
+          subRules={autoSubRules(league.settings)}
         />
       )}
     </>

@@ -18,6 +18,10 @@ export type League = {
   draft_clock_from: string | null;
   draft_paused: boolean;
   settings: {
+    /** Auto-subs per team per week: missing = 3, 0 = off (024). */
+    auto_subs?: number;
+    /** The sub can't kick off before the starter. */
+    auto_sub_later_only?: boolean;
     weeks: number;
     regular_season_weeks: number;
     roster_size: number;

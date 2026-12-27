@@ -35,6 +35,7 @@ export const MIGRATIONS = [
   "supabase/021-automatic-scoring.sql",
   "supabase/022-draft-clock-queue-autopick.sql",
   "supabase/023-free-agents-and-weekly-waivers.sql",
+  "supabase/024-auto-subs.sql",
 ];
 
 export function guardUrl(url) {

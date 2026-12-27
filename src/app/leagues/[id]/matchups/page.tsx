@@ -14,6 +14,8 @@ import { getCoach } from "@/lib/coach-server";
 import { ShareRecapButton } from "@/components/share-recap";
 import { LineupAlert } from "@/components/lineup-alert";
 import { LeagueTabs } from "@/components/league-tabs";
+import { AutoSubNotes } from "@/components/auto-sub-notes";
+import { getAutoSubs } from "@/lib/auto-subs-server";
 import { HeadToHead } from "@/components/head-to-head";
 import { MatchupSwitcher } from "@/components/matchup-switcher";
 import Link from "next/link";
@@ -46,10 +48,11 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
   const week = Number.isInteger(req) && req >= 1 && req <= weeks ? req : cur;
 
   const supabase = await createClient();
-  const [board, { data: st, error: stErr }, performers] = await Promise.all([
+  const [board, { data: st, error: stErr }, performers, autoSubs] = await Promise.all([
     getWeekBoard(league, week),
     supabase.rpc("league_standings", { p_league: id }),
     getTopPerformers(league, teams.map((t) => t.id), week),
+    getAutoSubs(id, week),
   ]);
   // Projection = points so far + the model's projection for starters still to play.
   const model = board.isFinal ? {} : await getProjections(league, week);
@@ -194,6 +197,12 @@ async function MatchupsContent({ params, searchParams }: Pick<Props, "params" | 
                 leagueId={id}
                 proj={model}
                 totals={{ left: { points: o.leftPts, proj: out?.left }, right: { points: o.rightPts, proj: out?.right } }}
+              />
+              <AutoSubNotes
+                sides={[
+                  { label: mine ? "Your team" : teamName(o.leftId), pairs: autoSubs[o.leftId] ?? [] },
+                  { label: teamName(o.rightId), pairs: autoSubs[o.rightId] ?? [] },
+                ]}
               />
             </section>
           </MatchupSwitcher>

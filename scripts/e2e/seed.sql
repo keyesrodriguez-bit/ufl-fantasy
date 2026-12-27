@@ -21,6 +21,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', a)::text, true);
   perform add_unclaimed_team(lg, 'CPU One'); perform add_unclaimed_team(lg, 'CPU Two');
   insert into stat_weeks (season, week, is_final) values (2026, 1, true);
+  perform generate_schedule(lg);
   update leagues set draft_status = 'done' where id = lg;
   for t in select id, row_number() over (order by name desc) - 1 as n from fantasy_teams where league_id = lg loop
     for r in select * from (values ('QB', 1), ('RB', 3), ('WR', 3), ('TE', 2), ('K', 1), ('DST', 1)) v(pos, n) loop

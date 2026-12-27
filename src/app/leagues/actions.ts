@@ -164,6 +164,28 @@ export async function saveLineup(
   return { ok: `Lineup saved for week ${week} and every week after it.` };
 }
 
+/** Pair a starter with a bench player for one week; subId null removes the pair. */
+export async function setAutoSub(leagueId: string, teamId: string, week: number, starterId: number, subId: number | null): Promise<ActionResult> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_auto_sub", { p_team: teamId, p_week: week, p_starter: starterId, p_sub: subId });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return { ok: subId === null ? "Auto-sub removed." : `Auto-sub set for week ${week}.` };
+}
+
+export async function setAutoSubRules(_p: ActionResult, fd: FormData): Promise<ActionResult> {
+  const leagueId = String(fd.get("league_id"));
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_auto_sub_rules", {
+    p_league: leagueId,
+    p_max: Number(fd.get("max")),
+    p_later_only: fd.get("later_only") === "on",
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath(`/leagues/${leagueId}`, "layout");
+  return { ok: "Auto-sub settings saved." };
+}
+
 // ---------------- Phase 3: roster moves ----------------
 
 export async function dropPlayer(leagueId: string, teamId: string, playerId: number): Promise<ActionResult> {
