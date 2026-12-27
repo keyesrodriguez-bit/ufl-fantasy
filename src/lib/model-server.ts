@@ -2,8 +2,9 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { League } from "@/lib/league";
-import { projectWeek, type GameLine, type GameWeatherInput, type ModelGame, type ModelPlayer, type Pos, type Projection } from "@/lib/model";
+import { projectWeek, type GameLine, type GameWeatherInput, type ModelGame, type ModelPlayer, type Pos, type Projection, type StarterInput } from "@/lib/model";
 import { easternDate, getEspnLines } from "@/lib/espn";
+import { getNamedStarters, resolveStarters } from "@/lib/starters";
 import { getGameWeather } from "@/lib/weather-server";
 import { weatherFactor, weatherLabel } from "@/lib/weather";
 
@@ -11,8 +12,8 @@ const PAGE = 1000; // PostgREST returns at most 1000 rows per request
 
 /**
  * Model projections (mean, sd, floor, ceiling) for every player in the league's season for
- * one week. Inputs are all automatic: box-score points, the UFL schedule, ESPN lines and
- * game-day weather (Open-Meteo).
+ * one week. Inputs are all automatic: box-score points, the UFL schedule, ESPN lines,
+ * game-day weather (Open-Meteo) and named starting QBs (starters.ts).
  * Cached per request (several components on one page can ask).
  */
 export const getProjections = cache(async (league: League, week: number): Promise<Record<number, Projection>> => {
@@ -30,7 +31,7 @@ export const getProjections = cache(async (league: League, week: number): Promis
     if (!data || data.length < PAGE) break;
   }
   const [{ data: pl, error: pe }, { data: gm, error: ge }, { data: tm, error: te }] = await Promise.all([
-    supabase.from("players").select("id, position, ufl_team_id").eq("season", league.season).neq("status", "released").range(0, 4999),
+    supabase.from("players").select("id, full_name, position, ufl_team_id").eq("season", league.season).neq("status", "released").range(0, 4999),
     supabase.from("ufl_games").select("id, week, home_team_id, away_team_id, kickoff_at, is_final").eq("season", league.season),
     supabase.from("ufl_teams").select("id, abbrev").eq("season", league.season),
   ]);
@@ -46,7 +47,9 @@ export const getProjections = cache(async (league: League, week: number): Promis
   const thisWeek = (gm ?? []).filter((g) => g.week === week);
   let lines: GameLine[] = [];
   let weather: GameWeatherInput[] = [];
+  let starters: StarterInput[] = [];
   if (thisWeek.length) {
+    starters = resolveStarters(await getNamedStarters(league.season, week), (pl ?? []).filter((p) => p.position === "QB"), idOf).map((s) => ({ week, ...s }));
     const wx = await getGameWeather(
       thisWeek.map((g) => ({ id: g.id, kickoff_at: g.kickoff_at, home: abbrev.get(g.home_team_id) ?? "", away: abbrev.get(g.away_team_id) ?? "", is_final: g.is_final })),
     );
@@ -63,5 +66,5 @@ export const getProjections = cache(async (league: League, week: number): Promis
     });
   }
 
-  return Object.fromEntries(projectWeek({ players, games, points, week, lines, weather }));
+  return Object.fromEntries(projectWeek({ players, games, points, week, lines, weather, starters }));
 });

@@ -27,6 +27,23 @@ function line(week: number, id: number, points: number): WeekPoints {
 const steady: WeekPoints[] = [1, 2, 3].flatMap((w) => players.map((p) => line(w, p.id, p.position === "QB" ? 15 : 8)));
 
 describe("projectWeek", () => {
+  it("projects a named starting QB as a starter and his teammates as sitting", () => {
+    // Team 1's backup (id 15) played once in relief for 2 points, after sitting twice.
+    const withBackup = [...players, { id: 15, position: "QB" as const, uflTeamId: 1 }];
+    const points = [...steady, line(1, 15, 2)];
+    const run = (starters?: { week: number; team: number; playerId: number }[]) => projectWeek({ players: withBackup, games, points, week: 4, starters });
+    const before = run();
+    const p = run([{ week: 4, team: 1, playerId: 15 }]);
+    expect(p.get(15)).toMatchObject({ starter: true, pActive: 1 });
+    expect(p.get(15)!.mean).toBeGreaterThan(12); // like the league's other starters, not like his relief game
+    expect(p.get(11)!.starter).toBe(false);
+    expect(p.get(11)!.mean).toBeLessThan(1);
+    // Other teams, other positions and other weeks don't change.
+    expect(p.get(12)).toEqual(before.get(12));
+    expect(p.get(21)).toEqual(before.get(21));
+    expect(run([{ week: 5, team: 1, playerId: 15 }])).toEqual(before);
+  });
+
   it("projects a steady player near his average with a 2σ floor/ceiling", () => {
     const p = projectWeek({ players, games, points: steady, week: 4 }).get(11)!;
     expect(p.mean).toBeCloseTo(15, 0);

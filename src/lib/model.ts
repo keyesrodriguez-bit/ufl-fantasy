@@ -16,6 +16,8 @@
 //   4b. Weather (optional, v1.1): wind/rain/snow multipliers per position from weather.ts.
 //   5. Availability from box scores: no injury feed exists, so a player who missed his
 //      team's latest game(s) is projected as probably out.
+//   5b. Named starting QB (optional, starters.ts): he is projected from his own starts, pulled
+//      toward what UFL starting QBs score, and his team's other QBs as almost surely sitting.
 //   6. Spread: his own weekly variation shrunk toward his position's, mixed with the
 //      chance he doesn't play. Floor/ceiling = mean ∓ 2σ (floor never below 0).
 
@@ -27,6 +29,9 @@ export type WeekPoints = { week: number; player_id: number; points: number };
 export type GameLine = { week: number; home: number; away: number; spread: number; total: number };
 /** Game-day weather multipliers per position (see weather.ts) and a short conditions label. */
 export type GameWeatherInput = { week: number; home: number; away: number; factor: Record<Pos, number>; label: string | null };
+
+/** The QB named to start for a team in a week. */
+export type StarterInput = { week: number; team: number; playerId: number };
 
 export type Projection = {
   mean: number;
@@ -46,8 +51,12 @@ export type Projection = {
   /** Where the opponent ranks in points allowed to his position (1 = fewest), null until teams have played a few weeks. */
   oppRank: { rank: number; teams: number } | null;
   games: number;
+  /** QBs only: was he named the starter this week, or was a teammate? null = nobody named. */
+  starter: boolean | null;
 };
 
+/** Chance that a QB plays when a teammate has been named the starter. */
+const BACKUP_PLAYS = 0.05;
 const RECENCY = 0.85;
 /** Prior strength in "games": how many games of evidence it takes to move halfway off the prior. */
 const K_MEAN: Record<Pos, number> = { QB: 2, RB: 3, WR: 3, TE: 3, K: 4, DST: 4 };
@@ -83,6 +92,7 @@ export function projectWeek(input: {
   week: number;
   lines?: GameLine[];
   weather?: GameWeatherInput[];
+  starters?: StarterInput[];
 }): Map<number, Projection> {
   const { players, games, week } = input;
   const past = input.points.filter((p) => p.week < week);
@@ -131,6 +141,18 @@ export function projectWeek(input: {
     const sd = Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, xs.length - 1));
     base[pos] = { mean: avgs.reduce((s, x) => s + x, 0) / avgs.length, sd: Math.max(sd, 2), backup: quantile(avgs, 0.25) };
   }
+
+  // ---- Starting QBs: a team's top-scoring QB each week stands in for its starter ----
+  const starterOf = new Map((input.starters ?? []).filter((s) => s.week === week).map((s) => [s.team, s.playerId]));
+  const topQb = new Map<string, WeekPoints>(); // `${week}:${team}`
+  for (const p of past) {
+    const t = teamOf.get(p.player_id);
+    if (t == null || posOf.get(p.player_id) !== "QB") continue;
+    const k = `${p.week}:${t}`;
+    if (p.points > (topQb.get(k)?.points ?? -Infinity)) topQb.set(k, p);
+  }
+  const startScores = [...topQb.values()].map((p) => p.points);
+  const starterBase = startScores.length < 5 ? DEFAULT_PRIOR.QB.mean : startScores.reduce((s, x) => s + x, 0) / startScores.length;
 
   // ---- Matchup (defense vs position): points a position scores against each team ----
   const allowed = new Map<string, { pts: number; games: Set<number> }>(); // key `${team}:${pos}`
@@ -214,9 +236,11 @@ export function projectWeek(input: {
     const opp = t != null ? (oppOf.get(`${week}:${t}`) ?? null) : null;
     const hist = perPlayer.get(pl.id) ?? [];
     if (t == null || opp == null) {
-      out.set(pl.id, { mean: 0, sd: 0, floor: 0, ceiling: 0, pActive: 0, opp: null, matchup: 1, environment: 1, weather: 1, conditions: null, oppRank: null, games: hist.length });
+      out.set(pl.id, { mean: 0, sd: 0, floor: 0, ceiling: 0, pActive: 0, opp: null, matchup: 1, environment: 1, weather: 1, conditions: null, oppRank: null, games: hist.length, starter: null });
       continue;
     }
+    const named = pos === "QB" ? starterOf.get(t) : undefined;
+    const starter = named === undefined ? null : named === pl.id;
     const b = base[pos];
 
     // Recency-weighted mean and sd of his own games.
@@ -242,6 +266,18 @@ export function projectWeek(input: {
       sd2 = b.sd ** 2;
     }
 
+    if (starter) {
+      // His relief appearances say little about a start, so only his own starts count.
+      let w = 0;
+      let sum = 0;
+      for (const h of hist) {
+        if (topQb.get(`${h.week}:${t}`)?.player_id !== pl.id) continue;
+        w += RECENCY ** (asOf - h.week - 1);
+        sum += RECENCY ** (asOf - h.week - 1) * h.points;
+      }
+      mu = (sum + K_MEAN.QB * starterBase) / (w + K_MEAN.QB);
+    }
+
     // Availability: did he miss his team's most recent box scores?
     const teamPlayed = [...teamWeeks].filter((k) => k.endsWith(`:${t}`)).map((k) => Number(k.split(":")[0])).sort((a, b) => b - a);
     const playedWeeks = new Set(hist.map((h) => h.week));
@@ -251,7 +287,9 @@ export function projectWeek(input: {
       missedInRow++;
     }
     const pActive =
-      hist.length === 0
+      starter !== null
+        ? starter ? 1 : BACKUP_PLAYS
+        : hist.length === 0
         ? teamPlayed.length === 0 ? 1 : 0.5 // never seen: backup prior already low; maybe inactive
         : missedInRow === 0 ? 1 : missedInRow === 1 ? 0.35 : 0.1;
 
@@ -279,6 +317,7 @@ export function projectWeek(input: {
       conditions: w?.label ?? null,
       oppRank: oppRank(opp, pos),
       games: hist.length,
+      starter,
     });
   }
   return out;
