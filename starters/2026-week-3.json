@@ -1,0 +1,31 @@
+{
+  "season": 2026,
+  "week": 3,
+  "checked": "2026-12-27T15:30:00Z",
+  "starters": [
+    {
+      "team": "ORL",
+      "qb": "ORL QB1",
+      "source": "https://en.wikipedia.org/wiki/List_of_starting_quarterbacks_in_the_UFL",
+      "note": "Test season; stands for Jack Plummer"
+    },
+    {
+      "team": "DC",
+      "qb": "DC QB1",
+      "source": "https://en.wikipedia.org/wiki/List_of_starting_quarterbacks_in_the_UFL",
+      "note": "Test season; stands for Jordan Ta'amu"
+    },
+    {
+      "team": "DAL",
+      "qb": "DAL QB1",
+      "source": "https://en.wikipedia.org/wiki/List_of_starting_quarterbacks_in_the_UFL",
+      "note": "Test season; stands for Austin Reed"
+    },
+    {
+      "team": "STL",
+      "qb": "STL QB1",
+      "source": "https://en.wikipedia.org/wiki/List_of_starting_quarterbacks_in_the_UFL",
+      "note": "Test season; stands for Brandon Silvers"
+    }
+  ]
+}
