@@ -29,12 +29,14 @@ const games: ModelGame[] = [];
 const points: WeekPoints[] = [];
 
 for (let week = 1; week <= 10; week++) {
-  const links = parseFoxScores(await get(foxScoresUrl(week))).filter((l) => l.slug.endsWith(`-${season}`));
+  const page = await get(foxScoresUrl(week) + (season === 2026 ? "" : `&season=${season}`));
+  if (season !== 2026 && week === 1) console.log("probe", season, parseFoxScores(page).map((l) => l.slug).join(","));
+  const links = parseFoxScores(page).filter((l) => l.slug.endsWith(`-${season}`));
   for (const l of links) {
     const box = parseFoxBoxScore(await get(foxBoxScoreUrl(l.path)));
     if (!box.final || box.teams.length !== 2) continue;
     games.push({ week, home: teamId(box.teams[1].slug), away: teamId(box.teams[0].slug) });
-    const html = await get(foxPlaysUrl(l.path));
+    const html = season === 2026 ? await get(foxPlaysUrl(l.path)) : "";
     const pbp = html ? parseFoxPlays(html) : null;
     for (const t of box.teams) {
       const x = extractSide(box, t.nickname, pbp);
@@ -47,6 +49,8 @@ for (let week = 1; week <= 10; week++) {
       p.guesses[r.guess] = (p.guesses[r.guess] ?? 0) + 1;
       people.set(key, p);
       points.push({ week, player_id: p.id, points: r.points });
+      const u = (extractSide(box, box.teams.find((t) => t.slug === r.team)!.nickname, pbp).players[r.name] ?? {}) as Record<string, number>;
+      console.log(["row", season, week, r.team, box.teams.find((t) => t.slug !== r.team)!.slug, r.name, r.guess, r.points, u.pass_att ?? 0, u.rush_att ?? 0, u.targets ?? 0, u.rec ?? 0, (u.pass_yds ?? 0), (u.rush_yds ?? 0) + (u.rec_yds ?? 0), (u.pass_td ?? 0), (u.rush_td ?? 0) + (u.rec_td ?? 0)].join("|"));
     }
   }
 }

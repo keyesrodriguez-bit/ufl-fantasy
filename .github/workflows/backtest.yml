@@ -26,6 +26,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx vite-node -c vitest.config.ts scripts/backtest.ts "$SEASON"
+      - run: npx vite-node -c vitest.config.ts scripts/backtest.ts "$SEASON" && npx vite-node -c vitest.config.ts scripts/backtest.ts 2025 && npx vite-node -c vitest.config.ts scripts/backtest.ts 2024
         env:
           SEASON: ${{ inputs.season || '2026' }}
